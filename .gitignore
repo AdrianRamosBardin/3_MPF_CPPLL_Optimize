@@ -18,3 +18,4 @@ __pycache__/
 *.png
 !docs/**/*.png
 !bench/golden/*.npy
+.pypy_env/

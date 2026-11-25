@@ -1,7 +1,10 @@
 from myhdl import *
 import math
 import numpy as np
-import matplotlib.pyplot as plt
+try:                                    # only needed by the local testbenches
+    import matplotlib.pyplot as plt
+except ImportError:
+    plt = None
 from scipy import signal
 
 @block

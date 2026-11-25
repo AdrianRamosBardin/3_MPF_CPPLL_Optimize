@@ -1,8 +1,11 @@
 from myhdl import *
 import math
 import numpy as np
-import matplotlib.pyplot as plt
-from scipy import signal
+try:                                    # only needed by the local testbenches
+    import matplotlib.pyplot as plt
+except ImportError:
+    plt = None
+# (unused) from scipy import signal
 import os
 
 TB = "MASH_STATS" # "MASH_COUNTER" 

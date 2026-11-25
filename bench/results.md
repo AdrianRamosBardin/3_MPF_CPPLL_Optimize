@@ -41,3 +41,20 @@
 | 2026-11-25 19:02 | sPxtn_noise_2000 | 6.26 | 62.6 | MATCH | CP gating + FF wait |
 | 2026-11-25 19:02 | Pxtn_noise-buffered_2000 | 3.51 | 35.1 |  | after CP gating + FF wait |
 | 2026-11-25 19:02 | sPxtn_noise-buffered_2000 | 3.84 | 38.4 |  | after CP gating + FF wait |
+| 2026-11-25 19:03 | Pxtn_noise-buffered_500 | 3.74 | 150.1 |  |  |
+| 2026-11-25 19:03 | Pxtn_noise-buffered_300 | 0.87 | 58.5 |  |  |
+| 2026-11-25 19:09 | Pxtn_clean_2000 | 2.06 | 20.7 | MATCH | PyPy 3.11 |
+| 2026-11-25 19:09 | sPxtn_clean_2000 | 2.23 | 22.3 | MATCH | PyPy 3.11 |
+| 2026-11-25 19:10 | sPxtn_noise_2000 | 25.43 | 254.4 | MATCH | PyPy 3.11 |
+| 2026-11-25 19:10 | Pxtn_noise_2000 | 25.65 | 256.6 | MATCH | PyPy 3.11 |
+| 2026-11-25 19:10 | Pxtn_noise-buffered_10000 | 14.53 | 29.1 |  | 10k buffered .pypy_env |
+| 2026-11-25 19:10 | Pxtn_noise-buffered_10000 | 18.94 | 37.9 |  | 10k buffered .LowJitterPLL_env |
+
+## Summary (2k ref cycles unless noted, Pxtn top, M=5, MASH-1)
+
+| Config | Baseline | Optimized CPython 3.15 | PyPy 3.11 |
+|---|---|---|---|
+| noise OFF | 5.46 s | 2.58 s (2.1x) | 2.06 s |
+| noise ON, legacy RNG (bit-exact golden) | 12.31 s | 6.10 s (2.0x) | 25.65 s (scalar numpy is slow on PyPy) |
+| noise ON, buffered RNG (production) | 12.31 s | 3.51 s (3.5x) | - |
+| noise ON, buffered RNG, 10k cycles | ~61 s (est.) | 18.94 s | 14.53 s (1.3x vs CPython -> not adopted) |

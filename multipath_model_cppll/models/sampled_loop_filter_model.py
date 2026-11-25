@@ -1,7 +1,9 @@
 from myhdl import *
 from math import exp, sqrt
 import math
-from scipy.linalg import expm
+def expm(A):                               # lazy: scipy only needed by the old state-space filter
+    from scipy.linalg import expm as _expm
+    return _expm(A)
 import numpy as np
 
 try:
@@ -504,7 +506,7 @@ if __name__ == "__main__":
         x = np.linspace(xmin, xmax, 100)
         mu, std = norm.fit(noise_array_measure)
         p = norm.pdf(x, mu, std)
-        plt.plot(x, p, 'r', linewidth=2, label=f"Gaussian Fit: σ: {"%.2f" % (std_dev_uV)} uV")
+        plt.plot(x, p, 'r', linewidth=2, label=f"Gaussian Fit: σ: {std_dev_uV:.2f} uV")
         
         plt.xlabel("Voltage (V)")
         plt.ylabel("Probability Density [Counts in bin / Total counts]")
@@ -525,7 +527,7 @@ if __name__ == "__main__":
         plt.title('PSD of Loop Filter noise')
         plt.xscale('log')
 
-        plt.axhline(dB_power_density, color="#d62728", ls="--", lw=2.0,label=f"Theory {"%.2f" % dB_power_density} dBV$^2$/Hz")
+        plt.axhline(dB_power_density, color="#d62728", ls="--", lw=2.0,label=f"Theory {dB_power_density:.2f} dBV$^2$/Hz")
 
         # We expect a first-order (-20dB/dec) because the noise current source sees Rz || (Cz ~ Cp)
         expected_tau = cfg.param.Rz * ((cfg.param.Cz * cfg.param.Cp)/(cfg.param.Cz + cfg.param.Cp))
@@ -625,8 +627,8 @@ if __name__ == "__main__":
         plt.title('Loop Filter Transfer-Function magnitude noise')
         plt.grid(True, alpha=0.3)
 
-        plt.axvline(fz, color="#d62728", ls="--", lw=2.0,label=f"$f_z: $ {"%.2f" % fz} Hz")
-        plt.axvline(fp, color="#d62728", ls="--", lw=2.0,label=f"$f_p: $ {"%.2f" % fp} Hz")
+        plt.axvline(fz, color="#d62728", ls="--", lw=2.0,label=f"$f_z: $ {fz:.2f} Hz")
+        plt.axvline(fp, color="#d62728", ls="--", lw=2.0,label=f"$f_p: $ {fp:.2f} Hz")
 
 
         plt.legend()

@@ -1,0 +1,8 @@
+Take a look at the code base in 3_MPF_CPPLL_Optimize, this is a event driven Phase Locked Loop (PLL) simlation based on the myhdl package in python. Sugest speed optimizations and improvements to the projects, lets plan before doing anything.
+
+I though on a few ideas:
+- Improve the analisys scripts in plot_dBcpHz_read_CSV (Maybe make a UI based tool)
+- Pregenerate the all the noise signals of the simulation so they dont have to be generated in real time and accelerate the simulations
+- Package the project
+
+What else could we improve? How can we optimize it further?

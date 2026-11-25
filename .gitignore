@@ -1,0 +1,19 @@
+# Environments
+.LowJitterPLL_env/
+.venv/
+__pycache__/
+*.pyc
+
+# Local tool settings
+.claude/settings.local.json
+
+# Simulation outputs
+*.vcd
+*.npy
+*.npz
+/multipath_model_cppll/*.csv
+/bench/out/
+
+# Generated plots
+*.png
+!docs/**/*.png

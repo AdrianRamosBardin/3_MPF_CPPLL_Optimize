@@ -90,18 +90,29 @@ def CP_model(cfg, noiseEn, ID, i_updt, i_up, i_dwn, i_nomCurr, o_current):
     if (tau < 0.0):
         raise ValueError(" tau must be positive real numbers.")
 
-    # Noise process only exists when noise is on (when off, i_noise_* simply stay 0.0)
+    # Latest drawn noise currents [up, dwn]. Noise is drawn on every i_updt edge (same random
+    # sequence as before), but only pushed into the i_noise_* Signals while the CP conducts:
+    # when all branches are off the output is 0 whatever the noise, so updating the Signals (and
+    # re-evaluating current_out) at every VCO edge was pure overhead. current_out reads the
+    # latest values from `nz`; the Signals only act as re-evaluation triggers.
+    nz = [0.0, 0.0]
+
+    # Noise process only exists when noise is on (when off, the noise stays 0.0)
     if noiseEn and (param.TEMP_K > 0):
         @always(i_updt.posedge)
         def updateNoise():
             # Only update Noise with i_updt signal as is more or less constant in frequency, this gives an expected noise bandwidth
             wht_noise_up = sigma_i_up * noiseSource_up.whiteNoiseGenerator()
             pnk_noise_up = sigma_1f_up * noiseSource_up.pinkNoiseGenerator()
-            i_noise_up.next = wht_noise_up + pnk_noise_up
+            nz[0] = wht_noise_up + pnk_noise_up
 
             wht_noise_dwn = sigma_i_dwn * noiseSource_dwn.whiteNoiseGenerator()
             pnk_noise_dwn = sigma_1f_dwn * noiseSource_dwn.pinkNoiseGenerator()
-            i_noise_dwn.next = wht_noise_dwn + pnk_noise_dwn
+            nz[1] = wht_noise_dwn + pnk_noise_dwn
+
+            if w_v_up_dly._val or w_v_dwn_dly._val or w_missmatch_dly._val:
+                i_noise_up.next = nz[0]
+                i_noise_dwn.next = nz[1]
 
     UP_jitter_delay =   jitter_delay_driver(cfg             = cfg,
                                             w_in            = w_v_up,
@@ -175,11 +186,12 @@ def CP_model(cfg, noiseEn, ID, i_updt, i_up, i_dwn, i_nomCurr, o_current):
 
         w_dly_clear_mss.next = w_dly_clear_up | w_dly_clear_dwn
 
-    @always_comb
+    @always(w_v_up_dly, up_norm, w_v_dwn_dly, dwn_norm, w_missmatch_dly, i_noise_up, i_noise_dwn)
     def current_out():
-        up_current    = w_v_up_dly  * (up_norm * (Inom_up  + i_noise_up))
-        dwn_current   = w_v_dwn_dly  * (dwn_norm * (Inom_dwn + i_noise_dwn))
-        mss_current   = w_missmatch_dly * ( (Inom_up  + i_noise_up) - (Inom_dwn + i_noise_dwn))
+        n_up, n_dwn = nz
+        up_current    = w_v_up_dly  * (up_norm * (Inom_up  + n_up))
+        dwn_current   = w_v_dwn_dly  * (dwn_norm * (Inom_dwn + n_dwn))
+        mss_current   = w_missmatch_dly * ( (Inom_up  + n_up) - (Inom_dwn + n_dwn))
 
         o_current.next = up_current - dwn_current + mss_current
 

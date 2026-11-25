@@ -28,3 +28,16 @@
 | 2026-11-25 19:00 | sPxtn_clean_2000 | 3.25 | 32.6 | MATCH | 2.x safe batch |
 | 2026-11-25 19:00 | Pxtn_noise_2000 | 8.22 | 82.3 | MATCH | 2.x safe batch |
 | 2026-11-25 19:00 | sPxtn_noise_2000 | 8.54 | 85.4 | MATCH | 2.x safe batch |
+| 2026-11-25 19:00 | Pxtn_noise-buffered_2000 | 5.17 | 51.8 |  | after 2.x, buffered |
+| 2026-11-25 19:00 | Pxtn_clean_2000 | 2.72 | 27.2 | MATCH | myhdl_speedups |
+| 2026-11-25 19:00 | sPxtn_clean_2000 | 2.98 | 29.9 | MATCH | myhdl_speedups |
+| 2026-11-25 19:01 | Pxtn_noise_2000 | 7.78 | 77.9 | MATCH | myhdl_speedups |
+| 2026-11-25 19:01 | sPxtn_noise_2000 | 8.10 | 81.0 | MATCH | myhdl_speedups |
+| 2026-11-25 19:01 | Pxtn_noise-buffered_2000_myhdl_speedups-False | 5.20 | 52.0 |  | A/B off |
+| 2026-11-25 19:01 | Pxtn_noise-buffered_2000 | 5.21 | 52.2 |  | A/B on |
+| 2026-11-25 19:02 | Pxtn_clean_2000 | 2.58 | 25.9 | MATCH | CP gating + FF wait |
+| 2026-11-25 19:02 | sPxtn_clean_2000 | 2.79 | 28.0 | MATCH | CP gating + FF wait |
+| 2026-11-25 19:02 | Pxtn_noise_2000 | 6.10 | 61.0 | MATCH | CP gating + FF wait |
+| 2026-11-25 19:02 | sPxtn_noise_2000 | 6.26 | 62.6 | MATCH | CP gating + FF wait |
+| 2026-11-25 19:02 | Pxtn_noise-buffered_2000 | 3.51 | 35.1 |  | after CP gating + FF wait |
+| 2026-11-25 19:02 | sPxtn_noise-buffered_2000 | 3.84 | 38.4 |  | after CP gating + FF wait |

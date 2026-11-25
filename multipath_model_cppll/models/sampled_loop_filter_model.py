@@ -79,13 +79,16 @@ def loop_filter_model_swtchd_dynmic(cfg,
     if (Rz <= 0.0) or (Cz <= 0.0) or (Cp <= 0.0):
         raise ValueError("Rz, Cz, Cp must be positive real numbers.")
 
+    MONITORS = getattr(param, "debug_monitors", False)
+
     # Noise process only exists when noise is on (v_noise_out_sig stays 0.0 otherwise)
     if noiseEn and (cfg.param.TEMP_K > 0):
         @always(i_updt.posedge)
         def updateNoise():
             # Only update Noise with i_updt signal as is more or less constant in frequency, this gives an expected noise bandwidth
             v_noise = sigma_v * noiseSource.whiteNoiseGenerator()
-            v_noise_sig.next = v_noise
+            if MONITORS:
+                v_noise_sig.next = v_noise          # debug / .vcd only
             if __name__ == "__main__":
                 noise_array_measure.append(v_noise)
 
@@ -253,7 +256,8 @@ def loop_filter_model_state_space_exact (cfg,
         if noiseEn and (param.TEMP_K > 0):
             
             v_noise = sigma_v * noiseSource.whiteNoiseGenerator()
-            v_noise_sig.next = v_noise
+            if MONITORS:
+                v_noise_sig.next = v_noise          # debug / .vcd only
         else:
             v_noise = 0.0
     

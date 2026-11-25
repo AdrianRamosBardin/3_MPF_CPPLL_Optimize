@@ -116,11 +116,20 @@ def retim_jitter_FF(cfg, noiseEn, ID, i_D, i_clk, o_Q):
 
     w_raw_ff = Signal(bool(0))
 
-    @always(i_clk.posedge)
+    # D flip-flop sampling i_D on i_clk posedges. Instead of waking on every clock edge, it sleeps
+    # until D differs from the stored Q, then waits for the next clock edge and samples D.
+    # Equivalent to an @always(i_clk.posedge) FF (Q can only change when D != Q).
+    @instance
     def ff_retim():
-        d = bool(i_D._val)
-        if d != w_raw_ff._val:          # only assign on change (equal assignments still cost a kernel update)
-            w_raw_ff.next = d
+        q = bool(w_raw_ff._val)
+        while True:
+            while bool(i_D._val) == q:
+                yield i_D
+            yield i_clk.posedge
+            d = bool(i_D._val)
+            if d != q:
+                w_raw_ff.next = d
+                q = d
 
     jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                         w_in            = w_raw_ff,
@@ -142,11 +151,20 @@ def out_jitter_FF(cfg, noiseEn, ID, i_D, i_clk, o_Q):
 
     w_raw_ff = Signal(bool(0))
 
-    @always(i_clk.posedge)
+    # D flip-flop sampling i_D on i_clk posedges. Instead of waking on every clock edge, it sleeps
+    # until D differs from the stored Q, then waits for the next clock edge and samples D.
+    # Equivalent to an @always(i_clk.posedge) FF (Q can only change when D != Q).
+    @instance
     def ff_retim():
-        d = bool(i_D._val)
-        if d != w_raw_ff._val:          # only assign on change (equal assignments still cost a kernel update)
-            w_raw_ff.next = d
+        q = bool(w_raw_ff._val)
+        while True:
+            while bool(i_D._val) == q:
+                yield i_D
+            yield i_clk.posedge
+            d = bool(i_D._val)
+            if d != q:
+                w_raw_ff.next = d
+                q = d
 
     jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                         w_in            = w_raw_ff,

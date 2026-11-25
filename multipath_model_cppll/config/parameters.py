@@ -178,6 +178,12 @@ class parameters(object):
         self.noiseEn_DIV  = True
         self.noiseEn_MPFB = True    # Multipath retimer + output flip-flops
 
+        # Noise generator implementation: "buffered" (fast, chunked numpy draws) or
+        # "legacy" (original scalar RandomState source, bit-exact with older results)
+        self.noise_impl   = "buffered"
+        # Added to every noise seed: use different offsets for independent Monte-Carlo realisations
+        self.noise_seed_offset = 0
+
         # ----- Misc -----
 
         # Used for Pink Noise generation

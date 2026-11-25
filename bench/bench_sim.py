@@ -36,7 +36,7 @@ TOPS = {
 }
 
 
-def build_and_run(top, cycles, noise, overrides, profile):
+def build_and_run(top, cycles, noise, overrides, profile, noise_impl="legacy"):
     sys.path.insert(0, SIM_DIR)
     os.environ.setdefault("JENKINS_HOME", "1")  # disables the tqdm progress bar in driver()
     random.seed(0)  # sPxtn top uses the global `random` module
@@ -51,6 +51,7 @@ def build_and_run(top, cycles, noise, overrides, profile):
         from common.helpers.driver import driver
 
         ov = dict(overrides)
+        ov.setdefault("noise_impl", noise_impl)
         if noise:
             ov["noiseEn_ALL"] = True
         cfg = config(parameters(overrides=ov or None))
@@ -95,7 +96,8 @@ def build_and_run(top, cycles, noise, overrides, profile):
 
 
 def tag(args):
-    return f"{args.top}_{'noise' if args.noise else 'clean'}_{args.cycles}"
+    impl = "" if (not args.noise or args.noise_impl == "legacy") else "-" + args.noise_impl
+    return f"{args.top}_{'noise' if args.noise else 'clean'}{impl}_{args.cycles}"
 
 
 def main():
@@ -103,6 +105,8 @@ def main():
     ap.add_argument("--top", choices=TOPS, default="Pxtn")
     ap.add_argument("--cycles", type=int, default=2000, help="reference clock cycles")
     ap.add_argument("--noise", action="store_true", help="enable all noise sources (noiseEn_ALL=True)")
+    ap.add_argument("--noise-impl", choices=["legacy", "buffered"], default="legacy",
+                    help="noise generator; goldens use legacy (default) so they stay bit-exact")
     ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VAL", help="parameter overrides (python literals)")
     ap.add_argument("--profile", action="store_true", help="print cProfile top 25 (slows the run)")
     ap.add_argument("--save-golden", action="store_true", help="save result as golden reference")
@@ -116,7 +120,7 @@ def main():
         overrides[k] = eval(v, {}, {})
     name = tag(args) + "".join(f"_{k}-{v}" for k, v in overrides.items())
 
-    stamps, wall, prof = build_and_run(args.top, args.cycles, args.noise, overrides, args.profile)
+    stamps, wall, prof = build_and_run(args.top, args.cycles, args.noise, overrides, args.profile, args.noise_impl)
     n = len(stamps)
     print(f"[{name}] wall={wall:.2f}s  vco_edges={n}  us/vco_edge={1e6 * wall / max(n, 1):.1f}")
 

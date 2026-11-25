@@ -8,3 +8,12 @@
 | 2026-11-25 18:39 | sPxtn_noise_2000 | 13.19 | 132.0 | golden saved | baseline (pink float fix) |
 | 2026-11-25 18:39 | Pxtn_noise_500 | 11.61 | 465.2 |  | profile |
 | 2026-11-25 18:39 | Pxtn_noise_2000 | 12.01 | 120.2 | MATCH | determinism recheck |
+| 2026-11-25 18:42 | Pxtn_noise_2000 | 12.13 | 121.4 | MATCH | legacy after noise rewrite |
+| 2026-11-25 18:42 | sPxtn_noise_2000 | 12.67 | 126.8 | MATCH | legacy after noise rewrite |
+| 2026-11-25 18:52 | Pxtn_noise-buffered_10000 | 43.89 | 87.8 |  | PN compare buffered |
+| 2026-11-25 18:53 | Pxtn_noise_10000 | 54.77 | 109.5 |  | PN compare legacy |
+| 2026-11-25 18:54 | Pxtn_noise_2000 | 14.72 | 147.3 | MATCH | after seed offset |
+| 2026-11-25 18:54 | Pxtn_noise-buffered_10000_noise_seed_offset-2000 | 54.44 | 108.9 |  | PN MC |
+| 2026-11-25 18:54 | Pxtn_noise-buffered_10000_noise_seed_offset-1000 | 54.66 | 109.3 |  | PN MC |
+| 2026-11-25 18:55 | Pxtn_noise_10000_noise_seed_offset-1000 | 67.45 | 134.9 |  | PN MC |
+| 2026-11-25 18:55 | Pxtn_noise_10000_noise_seed_offset-2000 | 67.78 | 135.6 |  | PN MC |

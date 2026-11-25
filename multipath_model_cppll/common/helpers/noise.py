@@ -1,14 +1,141 @@
-#-- import -----------------------------------------------------------------------------------------
-from __future__ import print_function
-from __future__ import division
-from __future__ import unicode_literals
+"""Noise sources for the event-driven PLL models.
 
-from builtins import range
+Two implementations with the same API (`whiteNoiseGenerator()`, `pinkNoiseGenerator()`,
+`uniformNoiseGenerator()`, `increment_noise_seed()`):
+
+* `noise_buffered` (default): draws samples in chunks of `BLOCK` with numpy and hands them out
+  one by one from a Python list. ~10-20x cheaper per call than a scalar numpy draw. Statistically
+  equivalent to the legacy source, but NOT the same random sequence.
+* `noise_legacy`: the original scalar implementation (RandomState, one numpy call per sample).
+  Kept so old results / golden references can be reproduced bit-exactly.
+
+Select the implementation with `param.noise_impl = "buffered" | "legacy"`; `config()` calls
+`set_noise_impl()` (also after unpickling, so multiprocessing workers get the same choice).
+Models keep calling `noise(seed, pinkNrows=...)`.
+"""
+import os
 import numpy as np
 
+BLOCK = 1 << 16            # samples generated per refill
 
-class noise():
-    def __init__(self, noise_seed=hash(__name__), pinkNrows=32):
+# The selection lives in an environment variable rather than a module global because this module
+# can currently be imported under two names (`common.helpers.noise` and
+# `multipath_model_cppll.common.helpers.noise`), and child processes inherit it automatically.
+_ENV = "PLLSIM_NOISE_IMPL"
+_ENV_OFFSET = "PLLSIM_NOISE_SEED_OFFSET"
+
+
+def set_noise_impl(impl):
+    if impl not in ("buffered", "legacy"):
+        raise ValueError(f"Unknown noise_impl '{impl}' (use 'buffered' or 'legacy')")
+    os.environ[_ENV] = impl
+
+
+def get_noise_impl():
+    return os.environ.get(_ENV, "buffered")
+
+
+def set_noise_seed_offset(offset):
+    """Offset added to every noise seed (Monte-Carlo runs: one offset per realisation)."""
+    os.environ[_ENV_OFFSET] = str(int(offset))
+
+
+def noise(noise_seed=0, pinkNrows=32):
+    """Factory used by all models: returns a noise source of the selected implementation."""
+    noise_seed = noise_seed + int(os.environ.get(_ENV_OFFSET, "0"))
+    if get_noise_impl() == "legacy":
+        return noise_legacy(noise_seed, pinkNrows)
+    return noise_buffered(noise_seed, pinkNrows)
+
+
+# ------------------------------------------------------------------------------------------------
+class noise_buffered:
+    """Chunked white / uniform / pink (stochastic Voss-McCartney) noise. Unit variance per row."""
+
+    def __init__(self, noise_seed=0, pinkNrows=32, block=BLOCK):
+        self.noise_seed = noise_seed
+        self.pinkNrows = pinkNrows
+        self.block = block
+        self._seed_streams()
+
+    def _seed_streams(self):
+        # Independent streams for white, uniform and pink so the consumption of one does not
+        # shift the others (the legacy source interleaves them in one stream).
+        ss_white, ss_unif, ss_pink = np.random.SeedSequence(self.noise_seed).spawn(3)
+        self._rng_white = np.random.Generator(np.random.PCG64(ss_white))
+        self._rng_unif = np.random.Generator(np.random.PCG64(ss_unif))
+        self._rng_pink = np.random.Generator(np.random.PCG64(ss_pink))
+        self._white, self._iw = [], 0
+        self._unif, self._iu = [], 0
+        self._pink, self._ip = [], 0
+        self._rows = self._rng_pink.standard_normal(self.pinkNrows)
+
+    # -- refills ---------------------------------------------------------------------------------
+    def _refill_white(self):
+        self._white = self._rng_white.standard_normal(self.block).tolist()
+        self._iw = 0
+
+    def _refill_unif(self):
+        self._unif = (2.0 * self._rng_unif.random(self.block) - 1.0).tolist()
+        self._iu = 0
+
+    def _refill_pink(self):
+        # Stochastic Voss-McCartney: at every step, row k = Geometric(0.5)-1 (if k < nrows) gets a
+        # new N(0,1) value; the output is the sum of all rows. Vectorised per chunk:
+        # each update contributes (new - previous value of that row) to a cumulative sum.
+        n, nrows, rng = self.block, self.pinkNrows, self._rng_pink
+        k = rng.geometric(0.5, n) - 1
+        v = rng.standard_normal(n)
+        delta = np.zeros(n)
+        rows = self._rows
+        for r in range(nrows):
+            idx = np.flatnonzero(k == r)
+            if idx.size:
+                vals = v[idx]
+                delta[idx] = vals - np.concatenate(([rows[r]], vals[:-1]))
+                rows[r] = vals[-1]
+        start = float(np.sum(self._rows)) - float(np.sum(delta))   # running sum before this chunk
+        self._pink = (start + np.cumsum(delta)).tolist()
+        self._ip = 0
+
+    # -- public API --------------------------------------------------------------------------------
+    def whiteNoiseGenerator(self, N=1):
+        """Gaussian noise, mu = 0, sigma = 1."""
+        i = self._iw
+        if i >= len(self._white):
+            self._refill_white()
+            i = 0
+        self._iw = i + 1
+        return self._white[i]
+
+    def uniformNoiseGenerator(self, N=1):
+        """Uniform noise on [-1, +1)."""
+        i = self._iu
+        if i >= len(self._unif):
+            self._refill_unif()
+            i = 0
+        self._iu = i + 1
+        return self._unif[i]
+
+    def pinkNoiseGenerator(self, do_plot=0):
+        """1/f noise (sum of pinkNrows stochastically updated N(0,1) rows)."""
+        i = self._ip
+        if i >= len(self._pink):
+            self._refill_pink()
+            i = 0
+        self._ip = i + 1
+        return self._pink[i]
+
+    def increment_noise_seed(self):
+        self.noise_seed = self.noise_seed + 1
+        self._seed_streams()
+
+
+# ------------------------------------------------------------------------------------------------
+class noise_legacy():
+    """Original implementation (bit-exact with results produced before the buffered source)."""
+
+    def __init__(self, noise_seed=0, pinkNrows=32):
         self.noise_seed = noise_seed
         self.pinkNrows = pinkNrows
         # set up the pink noise column counter
@@ -18,7 +145,6 @@ class noise():
         self.RunningSum     = 0
         self.Rows = np.zeros(self.pinkNrows)
         self.random = np.random.RandomState(noise_seed)
-        #print 'random seed set'
         for n in range(self.pinkNrows):
             self.Rows[n] = self.whiteNoiseGenerator()
             self.RunningSum += self.Rows[n]
@@ -26,45 +152,21 @@ class noise():
     def whiteNoiseGenerator(self, N=1):
         '''random gaussian noise (mu = 0, sigma = 1)'''
         return float(self.random.randn(N)[0])
-        #return random.gauss(0.0, 1.0)
 
     def uniformNoiseGenerator(self, N=1):
         '''random uniform noise on interval [-1...+1)'''
-        #return float(random.randrange(-1e6, 1e6)) / 1.0e6
-        return float(2*self.random.rand(N) - 1)
+        return float(2*self.random.rand(N)[0] - 1)
 
     def pinkNoiseGenerator(self, do_plot=0):
-        # Pink noise is based on Gardner method and optimized as suggested by
-        # James McCartney. It uses a tree to select which random value to
-        # replace. The column number gives the sample number to relplace
-        # This means samples are updated at different speeds.
-        # the tree can be build from a binary counter and LSB zero counter
-        # the smallest non zero LSB bit gives the column index to the value in
-        # the running sum that needs an updated random value.
-        #
-        #   x x x x x x x x x x x x x x x x
-        #    x   x   x   x   x   x   x   x
-        #      x       x       x       x
-        #          x               x
-        #                  x
-
-
-        # increment the pink noise column counter
-        # find out in which row we should adapt the noise sample
-
-        # Then in 2006, Trammell proposed a stochastic version where the
-        # updates occur at random intervals instead of equally spaced
-        # intervals.
-        # The nice thing about all of these algorithms is that they are easy
-        # and efficient to implement incrementally; that is, they can generate
-        # one value at a time with only a few operations per value.
+        # Pink noise is based on Gardner method and optimized as suggested by James McCartney,
+        # stochastic version (Trammell 2006): the row to replace is chosen with a geometric
+        # distribution instead of the LSB-zero count of a counter.
         self.pinkNoise_index = (self.pinkNoise_index+1) & self.pinkIndexMask
         numZeros  = self.random.geometric(0.5)-1
         if numZeros < len(self.Rows):
             if do_plot:
                 print('\t\t * RunningSum before = %8.2f'% self.RunningSum)
             self.RunningSum -= self.Rows[numZeros]
-            #self.Rows[numZeros] = self.whiteNoiseGenerator()
             self.Rows[numZeros] = self.random.randn()
             self.RunningSum += self.Rows[numZeros]
             if do_plot:
@@ -78,90 +180,4 @@ class noise():
         self.random = np.random.RandomState(self.noise_seed)
 
 
-#-- testbench --------------------------------------------------------------------------------------
-
-# test the pink noise source for debugging only
-if __name__ == '__main__':
-    from matplotlib import pyplot as plt
-    nb_bits = 20
-    Navg = 100 # default is 100
-    pinknoisesample = np.zeros(2**nb_bits)
-    whitenoisesample = np.zeros(2**nb_bits)
-    sp_pn_avg = np.zeros(2**nb_bits)
-    sp_wn_avg = np.zeros(2**nb_bits)
-    for run in range(Navg):
-        print(('run', run))
-        for i in range(2**nb_bits):
-            newpink_sample  = param.PARAM_F3_NOISESCALE*noiseSource.pinkNoiseGenerator()
-
-            pinknoisesample[i]  =  newpink_sample
-            whitenoisesample[i] =  param.PARAM_F2_NOISESCALE*noiseSource.whiteNoiseGenerator()
-
-        sp_pn = (abs(np.fft.fft(pinknoisesample)**2)/(2**nb_bits))
-        sp_wn = (abs(np.fft.fft(whitenoisesample)**2)/(2**nb_bits))
-        sp_pn_avg += (sp_pn/Navg)
-        sp_wn_avg += (sp_wn/Navg)
-
-    x  = np.fft.fftfreq(len(pinknoisesample), (1/2.4e9))
-    plt.semilogx(x, 10*np.log10(sp_pn_avg), 'b')
-
-# run at 1/32 of regular DCO speed
-
-    # nieuwe setting
-    param.pinkNrows=32
-    noiseSource = noise(4000)
-    pinknoisesample = np.zeros(2**nb_bits)
-    whitenoisesample = np.zeros(2**nb_bits)
-    sp_pn_avg = np.zeros(2**nb_bits)
-    sp_wn_avg = np.zeros(2**nb_bits)
-    for run in range(Navg):
-        print(('run', run))
-        for i in range(2**nb_bits):
-            if i%32==0:
-                # when we decrease the update rate with 32 we do not need to
-                # increase the power for lower spectral part
-                newpink_sample =  param.PARAM_F3_NOISESCALE*noiseSource.pinkNoiseGenerator()
-
-            pinknoisesample[i] = newpink_sample
-            whitenoisesample[i] =  param.PARAM_F2_NOISESCALE*noiseSource.whiteNoiseGenerator()
-
-        sp_pn = (abs(np.fft.fft(pinknoisesample)**2)/(2**nb_bits))
-        sp_wn = (abs(np.fft.fft(whitenoisesample)**2)/(2**nb_bits))
-        sp_pn_avg += (sp_pn/Navg)
-        sp_wn_avg += (sp_wn/Navg)
-
-    x  = np.fft.fftfreq(len(pinknoisesample), (1/2.4e9))
-    plt.semilogx(x, 10*np.log10(sp_pn_avg),'r')
-    plt.grid()
-    plt.show()
-
-
-
-# changing the number of rows from 32 to 16 does not impact the spectrum
-
-    # nieuwe setting
-    param.pinkNrows=16
-    noiseSource = noise(4001)
-    pinknoisesample = np.zeros(2**nb_bits)
-    whitenoisesample = np.zeros(2**nb_bits)
-    sp_pn_avg = np.zeros(2**nb_bits)
-    sp_wn_avg = np.zeros(2**nb_bits)
-    for run in range(Navg):
-        print(('run', run))
-        for i in range(2**nb_bits):
-            if i%32==0:
-                # when we decrease the update rate with 32 we do not need to
-                # increase the power for lower spectral part
-
-                newpink_sample = param.PARAM_F3_NOISESCALE*noiseSource.pinkNoiseGenerator()
-
-            pinknoisesample[i] = newpink_sample
-
-        sp_pn = (abs(np.fft.fft(pinknoisesample)**2)/(2**nb_bits))
-        sp_pn_avg += (sp_pn/Navg)
-        sp_wn_avg += (sp_wn/Navg)
-
-    x  = np.fft.fftfreq(len(pinknoisesample), (1/2.4e9))
-    plt.semilogx(x, 10*np.log10(sp_pn_avg),'g')
-    plt.grid()
-    plt.show()
+# Statistical validation of buffered vs legacy: see bench/validate_noise.py

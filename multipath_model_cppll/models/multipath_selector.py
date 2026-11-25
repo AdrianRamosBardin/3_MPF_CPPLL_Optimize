@@ -118,7 +118,9 @@ def retim_jitter_FF(cfg, noiseEn, ID, i_D, i_clk, o_Q):
 
     @always(i_clk.posedge)
     def ff_retim():
-        w_raw_ff.next = bool(i_D)
+        d = bool(i_D._val)
+        if d != w_raw_ff._val:          # only assign on change (equal assignments still cost a kernel update)
+            w_raw_ff.next = d
 
     jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                         w_in            = w_raw_ff,
@@ -142,7 +144,9 @@ def out_jitter_FF(cfg, noiseEn, ID, i_D, i_clk, o_Q):
 
     @always(i_clk.posedge)
     def ff_retim():
-        w_raw_ff.next = bool(i_D)
+        d = bool(i_D._val)
+        if d != w_raw_ff._val:          # only assign on change (equal assignments still cost a kernel update)
+            w_raw_ff.next = d
 
     jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                         w_in            = w_raw_ff,

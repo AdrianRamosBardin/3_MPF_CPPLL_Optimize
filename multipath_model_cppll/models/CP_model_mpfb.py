@@ -90,21 +90,18 @@ def CP_model(cfg, noiseEn, ID, i_updt, i_up, i_dwn, i_nomCurr, o_current):
     if (tau < 0.0):
         raise ValueError(" tau must be positive real numbers.")
 
-    @always(i_updt.posedge)
-    def updateNoise(): 
-        # Only update Noise with i_updt signal as is more or less constant in frequency, this gives an expected noise bandwidth
-        if noiseEn and (param.TEMP_K > 0):
+    # Noise process only exists when noise is on (when off, i_noise_* simply stay 0.0)
+    if noiseEn and (param.TEMP_K > 0):
+        @always(i_updt.posedge)
+        def updateNoise():
+            # Only update Noise with i_updt signal as is more or less constant in frequency, this gives an expected noise bandwidth
             wht_noise_up = sigma_i_up * noiseSource_up.whiteNoiseGenerator()
             pnk_noise_up = sigma_1f_up * noiseSource_up.pinkNoiseGenerator()
             i_noise_up.next = wht_noise_up + pnk_noise_up
 
             wht_noise_dwn = sigma_i_dwn * noiseSource_dwn.whiteNoiseGenerator()
             pnk_noise_dwn = sigma_1f_dwn * noiseSource_dwn.pinkNoiseGenerator()
-            i_noise_dwn.next = wht_noise_dwn + pnk_noise_dwn                
-                
-        else:
-            i_noise_up.next  = 0.0
-            i_noise_dwn.next = 0.0
+            i_noise_dwn.next = wht_noise_dwn + pnk_noise_dwn
 
     UP_jitter_delay =   jitter_delay_driver(cfg             = cfg,
                                             w_in            = w_v_up,

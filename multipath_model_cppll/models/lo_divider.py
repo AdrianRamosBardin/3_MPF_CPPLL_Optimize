@@ -30,27 +30,33 @@ def lo_divider_ideal(cfg, i_div, noiseEn, i_LOP, i_LON, o_LOP_PD, o_LON_PD):
     # DCO to PD
 
 
+    # Counter state in Python variables (only this process uses it): [cnt_pd, i_div_local]
+    # Same semantics as the former Signals: values read are those committed by the previous edge.
+    st = [0, int(param.Divide_N)]
+
     @always(i_LOP.posedge, i_LOP.negedge)
     def dividerDCO2PDLogic():
+        cnt, div = st
 
-        if int(i_div_local) == 1 or int(i_div_local) == 0:
+        if div == 1 or div == 0:
             o_LOP_PD.next = i_LOP
             o_LON_PD.next = not i_LOP
         else:
+            if cnt == 0:
+                st[1] = int(i_div)              # new ratio takes effect from the next edge
 
-            #i_div_local_delay.next = i_div_local
-            if cnt_pd == 0:
-                i_div_local.next = i_div
-                #cnt_pd.next = 0
+            st[0] = (cnt + 1) % (div*2)
 
-            cnt_pd.next = (cnt_pd + 1) % (i_div_local*2)
-
-            if cnt_pd >= int(i_div_local):
-                o_LOP_PD.next = 0#not o_LOP_PD
-                o_LON_PD.next = 1#o_LOP_PD
-            else:# cnt_pd == 0:
-                o_LOP_PD.next = 1#not o_LOP_PD
-                o_LON_PD.next = 0#o_LOP_PD
+            # Outputs only assigned when they change (an equal assignment is a no-op in myhdl,
+            # but still costs a kernel update)
+            if cnt >= div:
+                if o_LOP_PD._val != 0:
+                    o_LOP_PD.next = 0
+                    o_LON_PD.next = 1
+            else:
+                if o_LOP_PD._val != 1:
+                    o_LOP_PD.next = 1
+                    o_LON_PD.next = 0
 
 
 

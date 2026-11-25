@@ -186,6 +186,10 @@ class parameters(object):
 
         # ----- Misc -----
 
+        # Drive debug-only monitor signals (e.g. VCO period/frequency) so they show up in .vcd traces.
+        # Off by default: they cost simulation time and do not affect the results.
+        self.debug_monitors = False
+
         # Used for Pink Noise generation
         self.pinkNrows = 32
 

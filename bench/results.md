@@ -17,3 +17,14 @@
 | 2026-11-25 18:54 | Pxtn_noise-buffered_10000_noise_seed_offset-1000 | 54.66 | 109.3 |  | PN MC |
 | 2026-11-25 18:55 | Pxtn_noise_10000_noise_seed_offset-1000 | 67.45 | 134.9 |  | PN MC |
 | 2026-11-25 18:55 | Pxtn_noise_10000_noise_seed_offset-2000 | 67.78 | 135.6 |  | PN MC |
+| 2026-11-25 18:56 | Pxtn_clean_2000 | 5.17 | 51.7 | MATCH | 2.1 transport delay |
+| 2026-11-25 18:56 | sPxtn_clean_2000 | 5.60 | 56.0 | MATCH | 2.1 transport delay |
+| 2026-11-25 18:56 | Pxtn_noise_2000 | 11.37 | 113.7 | MATCH | 2.1 transport delay |
+| 2026-11-25 18:56 | sPxtn_noise_2000 | 12.08 | 120.9 | MATCH | 2.1 transport delay |
+| 2026-11-25 18:57 | Pxtn_noise-buffered_500 | 8.26 | 331.0 |  |  |
+| 2026-11-25 18:57 | Pxtn_clean_500 | 4.64 | 185.9 |  |  |
+| 2026-11-25 18:57 | Pxtn_noise-buffered_500 | 7.72 | 309.4 |  |  |
+| 2026-11-25 19:00 | Pxtn_clean_2000 | 3.00 | 30.0 | MATCH | 2.x safe batch |
+| 2026-11-25 19:00 | sPxtn_clean_2000 | 3.25 | 32.6 | MATCH | 2.x safe batch |
+| 2026-11-25 19:00 | Pxtn_noise_2000 | 8.22 | 82.3 | MATCH | 2.x safe batch |
+| 2026-11-25 19:00 | sPxtn_noise_2000 | 8.54 | 85.4 | MATCH | 2.x safe batch |

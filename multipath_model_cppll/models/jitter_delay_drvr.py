@@ -1,6 +1,7 @@
 # Run from CMD (top dir) python -m integer_model_cppll.models.jitter_delay_drvr
 
 from myhdl import *
+from myhdl import _simulator
 from math import sqrt, pi
 import heapq
 
@@ -11,14 +12,105 @@ except ImportError:
 
 INF = 10**18
 
+_futureEvents = _simulator._futureEvents        # myhdl kernel future-event list: (time, waiter | obj with apply())
+
+
+class _TransportEvent(object):
+    """Delivers one delayed edge: o_out.next = val at time t.
+
+    Scheduled directly in the myhdl future-event list. At time t the kernel calls apply(), which
+    hands back this object as a waiter; the kernel then calls next(), which performs the
+    assignment. This reproduces the delta-cycle timing of the former heap + executor process
+    exactly (the assignment happens in the waiter phase of the first delta at time t).
+    """
+    __slots__ = ("sig", "val", "epoch", "owner")
+
+    def __init__(self, sig, val, epoch, owner):
+        self.sig = sig
+        self.val = val
+        self.epoch = epoch
+        self.owner = owner
+
+    def apply(self):
+        if self.epoch != self.owner[0]:         # cancelled by rst_clear
+            return ()
+        return (self,)
+
+    def next(self, waiters, actives, exc):
+        self.sig.next = self.val
+        raise StopIteration
+
+
 # ===================  Module  =================== #
 @block
 def jitter_delay_driver(cfg, w_in, o_out, noiseEn, rst_clear, prop_delay_s, input_freq_Hz, noise_floor_dBc, cross_freq_Hz, noise_seed):
+    """Transport delay with optional per-edge jitter (white + pink).
 
-    """
     w_in:      Signal(bool)  -> ideal internal edge source (e.g., from divider)
     o_out:     Signal(bool)  -> delayed/jittered output
+
+    Each edge of w_in is delivered to o_out after prop_delay + jitter (clamped at >= 0).
+    Note: the jitter applied to edge k uses the noise samples drawn at edge k-1 (behaviour of the
+    original implementation, kept so results stay bit-exact; statistically irrelevant).
     """
+    return jitter_delay_transport(cfg, w_in, o_out, noiseEn, rst_clear, prop_delay_s, input_freq_Hz,
+                                  noise_floor_dBc, cross_freq_Hz, noise_seed)
+
+
+@block
+def jitter_delay_transport(cfg, w_in, o_out, noiseEn, rst_clear, prop_delay_s, input_freq_Hz, noise_floor_dBc, cross_freq_Hz, noise_seed):
+    """Fast implementation: one process; every edge is scheduled straight into the kernel."""
+    param = cfg.param
+    TIME_UNIT = param.TIME_UNIT
+
+    signal_period_as = ( 1/input_freq_Hz ) * TIME_UNIT
+    WHT_NOISESCALE = sqrt( (10**(((noise_floor_dBc)/10))) *  signal_period_as / TIME_UNIT/((2*pi)**2) )
+    if cross_freq_Hz == 0:
+        PNK_NOISESCALE = 0
+    else:
+        PNK_NOISESCALE = WHT_NOISESCALE * sqrt(cross_freq_Hz / input_freq_Hz)
+
+    noiseSource = noise(noise_seed, pinkNrows = param.pinkNrows)
+    white = noiseSource.whiteNoiseGenerator
+    pink = noiseSource.pinkNoiseGenerator
+    WHT_AS = WHT_NOISESCALE * TIME_UNIT
+    PNK_AS = PNK_NOISESCALE * TIME_UNIT
+    prop_delay = int(prop_delay_s * TIME_UNIT)
+
+    epoch = [0]                                     # bumped by rst_clear to cancel pending edges
+    schedule = _futureEvents.append
+
+    if type(rst_clear) is not bool:
+        @always(rst_clear.posedge)
+        def clear_pending():
+            epoch[0] += 1
+
+    if noiseEn:
+        @instance
+        def edge_capture():
+            prev_jitter = 0                         # jitter drawn at the previous edge (see docstring)
+            while True:
+                yield w_in                      # any change of a bool = posedge or negedge
+                jitter = prev_jitter
+                prev_jitter = int(WHT_AS * white()) + int(PNK_AS * pink())
+                tdelay = prop_delay + jitter
+                schedule((_simulator._time + (tdelay if tdelay > 0 else 0),
+                          _TransportEvent(o_out, bool(w_in._val), epoch[0], epoch)))
+    else:
+        tdelay = prop_delay if prop_delay > 0 else 0
+
+        @instance
+        def edge_capture():
+            while True:
+                yield w_in                      # any change of a bool = posedge or negedge
+                schedule((_simulator._time + tdelay, _TransportEvent(o_out, bool(w_in._val), epoch[0], epoch)))
+
+    return instances()
+
+
+@block
+def jitter_delay_heap(cfg, w_in, o_out, noiseEn, rst_clear, prop_delay_s, input_freq_Hz, noise_floor_dBc, cross_freq_Hz, noise_seed):
+    """Original implementation (heap + executor process + kick signal). Kept for reference."""
     param = cfg.param
 
     signal_period_as = ( 1/input_freq_Hz ) * param.TIME_UNIT

@@ -28,6 +28,8 @@ def vco_model(cfg, noiseEn, i_Vctrl, o_lop, o_lon):
 
     freq_basic = param.VCO_center_freq # This is the central frequency -> Vcontrol is centered arround 0
 
+    MONITORS = getattr(param, "debug_monitors", False)     # drive debug-only signals (period/freq) for .vcd
+
     # Arbritary 1 GHz initial condition for the sginals:
     #period_ideal        = Signal(float((1/param.VCO_center_freq) * param.TIME_UNIT))    # Actual period of the VCO
     period_ideal        = Signal(int((1/param.VCO_center_freq) * param.TIME_UNIT))    # Actual period of the VCO
@@ -67,10 +69,10 @@ def vco_model(cfg, noiseEn, i_Vctrl, o_lop, o_lon):
 
             net_period_time_unit = (1/net_freq)*param.TIME_UNIT
 
-            freq_ideal.next = int(net_freq*1.0)                        # Saving signal for output .vcd visulalization and debug
-            period_ideal.next = int(net_period_time_unit)          # Saving signal for output .vcd visulalization and debug
-
-            freq_GHz.next = 1e-9 * net_freq                   # Saving signal for output .vcd visulalization and debug
+            if MONITORS:                                            # .vcd visualization / debug only
+                freq_ideal.next = int(net_freq*1.0)
+                period_ideal.next = int(net_period_time_unit)
+                freq_GHz.next = 1e-9 * net_freq
 
             # Noise source
             if noiseEn:
@@ -82,7 +84,8 @@ def vco_model(cfg, noiseEn, i_Vctrl, o_lop, o_lon):
                 noise_1f3   = 0
 
             total_noise = noise_1f2 + noise_1f3             # Here there is only 1/f2 and 1/f3 noise
-            period_error.next = int(total_noise)        # Total variation on the nominal period effectively
+            if MONITORS:
+                period_error.next = int(total_noise)    # Total variation on the nominal period effectively
 
             vco_noisy_period = net_period_time_unit + total_noise  # Actual used VCO period
 

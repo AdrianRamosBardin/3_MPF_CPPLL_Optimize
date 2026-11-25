@@ -79,11 +79,11 @@ def loop_filter_model_swtchd_dynmic(cfg,
     if (Rz <= 0.0) or (Cz <= 0.0) or (Cp <= 0.0):
         raise ValueError("Rz, Cz, Cp must be positive real numbers.")
 
-    @always(i_updt.posedge)
-    def updateNoise(): 
-        # Only update Noise with i_updt signal as is more or less constant in frequency, this gives an expected noise bandwidth
-        if noiseEn and (cfg.param.TEMP_K > 0):
-            #sigma_v = sqrt( (4.0 * param.k_B * cfg.param.TEMP_K * Rz) * ( cfg.param.SampleNoise_FLTR_Freq /2.0 ) )
+    # Noise process only exists when noise is on (v_noise_out_sig stays 0.0 otherwise)
+    if noiseEn and (cfg.param.TEMP_K > 0):
+        @always(i_updt.posedge)
+        def updateNoise():
+            # Only update Noise with i_updt signal as is more or less constant in frequency, this gives an expected noise bandwidth
             v_noise = sigma_v * noiseSource.whiteNoiseGenerator()
             v_noise_sig.next = v_noise
             if __name__ == "__main__":
@@ -94,28 +94,34 @@ def loop_filter_model_swtchd_dynmic(cfg,
 
             # Commit and save for next iteration: There is a lower bound to prevent the asymptotic behaviour
             v_noise_out_sig.next  = v_noise_out
-        else:
-            v_noise = 0.0
+
+    # Internal state kept in Python variables instead of Signals (nobody else reads them and every
+    # Signal assignment costs a kernel update). Semantics are those of the former Signals: the
+    # values read during an activation are the ones committed by the previous activation.
+    #     [vo, vc, vs, i_prev, last_time_as, have_dt, prev_switch]
+    st = [0.0, 0.0, 0.0, 0.0, 0, False, False]
+    TIME_UNIT = float(cfg.param.TIME_UNIT)
+    Voffset = float(param.Voffset)          # numpy.float64 -> float (np scalars must not reach Signal arithmetic)
 
     @always(i_updt.posedge, i_current_input, i_switch.posedge, i_switch.negedge)
     def update():
         # Measure simulator time at this edge (in sim units, typically fs)
         now_as = now()
+        vo_n, vc_n, vs_n, i_prev, last_time_as, have_dt, prev_switch = st
 
         if not have_dt:
             # First edge after reset release: initialize timestamp, skip update
-            last_time_as.next = int(now_as)
-            have_dt.next = True
+            st[4] = int(now_as)
+            st[5] = True
             # Keep outputs consistent with current state
-            o_voltage_output.next = float(w_vo)
+            o_voltage_output.next = float(vo_n)
         else:
             # Compute Δt in seconds
             dt_as = int(now_as - int(last_time_as))
             if dt_as <= 0:
                 dt_as = 1  # ensure positive (>= 1 sim unit)
-            last_time_as.next = int(now_as)
 
-            T = float(dt_as) / float(cfg.param.TIME_UNIT)  # seconds per sim unit (fs -> 1e-15 s default)
+            T = float(dt_as) / TIME_UNIT  # seconds
 
             # Compute exponentials with simple numeric guards
             # (cap arguments to avoid underflow issues in exp())
@@ -135,7 +141,7 @@ def loop_filter_model_swtchd_dynmic(cfg,
                 a2 = 1.0
             else:
                 a2 = exp(-x2)
-            
+
             if x3 > 60.0:
                 a3 = 0.0
             elif x3 < 0.0:
@@ -143,23 +149,16 @@ def loop_filter_model_swtchd_dynmic(cfg,
             else:
                 a3 = exp(-x3)
 
-            # Snapshot "n" values
-            vo_n = float(w_vo)
-            vc_n = float(w_vc)
-            vs_n = float(w_vs)
-            i_n  = float(i_current_input)
+            i_n = float(i_current_input)
+            sw = i_switch._val
 
-            i_np1.next = i_n
-
-            prev_switch.next = i_switch
-
-            if i_switch == True:
+            if sw == True:
                 # No current is gonna enter the filter at this point -> We can ignore it
 
                 # 1) Compute initial output voltage (Condition setted only when switch closed event)
-                switch_rise = (not prev_switch) and i_switch
+                switch_rise = (not prev_switch) and sw
                 if switch_rise:
-                    vo_n = ((Cs*vs_n) + (Cp*vo_n)) / (Cs+Cp)            
+                    vo_n = ((Cs*vs_n) + (Cp*vo_n)) / (Cs+Cp)
 
                 # 2) Exact update for v_c with v_o held at vo_n
                 vc_np1 = vo_n + (vc_n - vo_n) * a1
@@ -170,18 +169,17 @@ def loop_filter_model_swtchd_dynmic(cfg,
                 # 4) Set sample voltage and output voltage to be the same
                 vs_np1 = vo_np1
 
-
             else:
-                if param.Voffset != 0.0:
-                    switch_fall = prev_switch and  (not i_switch)
+                if Voffset != 0.0:
+                    switch_fall = prev_switch and (not sw)
                 else:
                     switch_fall = False
-                    
+
                 if switch_fall:
-                    vs_np1 = param.Voffset
+                    vs_np1 = Voffset
                 else:
-                    # 1) Integrate i_n current into Cs capacitor
-                    vs_np1 = w_vs + (i_np1 * T)/Cs
+                    # 1) Integrate the current that flowed during the last interval into Cs
+                    vs_np1 = vs_n + (i_prev * T)/Cs
 
                 # 2) Exact update for v_c with v_o held at vo_n
                 vc_np1 = vo_n + (vc_n - vo_n) * a1
@@ -190,9 +188,12 @@ def loop_filter_model_swtchd_dynmic(cfg,
                 vo_np1 = (a2 * vo_n) + (1.0 - a2) * vc_np1
 
             # Commit
-            w_vc.next = vc_np1
-            w_vs.next = vs_np1
-            w_vo.next = vo_np1
+            st[0] = vo_np1
+            st[1] = vc_np1
+            st[2] = vs_np1
+            st[3] = i_n
+            st[4] = int(now_as)
+            st[6] = sw
             o_voltage_output.next = vo_np1 + v_noise_out_sig
 
 

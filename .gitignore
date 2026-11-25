@@ -17,3 +17,4 @@ __pycache__/
 # Generated plots
 *.png
 !docs/**/*.png
+!bench/golden/*.npy

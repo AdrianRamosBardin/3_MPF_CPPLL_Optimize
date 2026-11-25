@@ -123,7 +123,7 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     inst_PFD = [
         PFD_model(
             cfg             = cfg,
-            noiseEN         = False,
+            noiseEN         = cfg.param.noise_on("PFD"),
             i_ref           = i_ref_clk,
             i_clk_feedback  = w_fb_clkp[i],
             o_up            = w_up[i],
@@ -138,7 +138,7 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     inst_CP = [
         CP_model(   
             cfg       = cfg, 
-            noiseEn   = False, 
+            noiseEn   = cfg.param.noise_on("CP"), 
             i_updt    = o_vco_clk_p, 
             i_up      = w_up[i], 
             i_dwn     = w_dwn[i],
@@ -162,7 +162,7 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     # define instance	:	Type-II Current Switched-Capacitor Loop Filter model (Exact Dynamics - No discrete time linear aproximation)
     # brief				:	Non Ideal model of Loop Filter.
     inst_swtchd_loop_Filter = loop_filter_model_swtchd_dynmic(  cfg               = cfg,
-                                                                noiseEn           = False,
+                                                                noiseEn           = cfg.param.noise_on("FLT"),
                                                                 i_updt            = o_vco_clk_p,
                                                                 i_switch          = w_ref_clk_n,
                                                                 i_current_input   = w_FLT_current,
@@ -171,7 +171,7 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     # define instance	:	Voltage Controlled Oscillator
     # brief				:	Non Ideal model of VCO.                    
     inst_vco_ideal_model = vco_model   (cfg          = cfg,
-                                        noiseEn      = False,
+                                        noiseEn      = cfg.param.noise_on("VCO"),
                                         i_Vctrl      = w_vco_control,
                                         o_lop        = o_vco_clk_p,
                                         o_lon        = o_vco_clk_n)
@@ -179,7 +179,7 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     # define instance	:	Integer Frequency Divider
     # brief				:	Non Ideal model of Divider.
     inst_vco_divider = lo_divider_ideal       (cfg         = cfg,
-                                                noiseEn      = False,
+                                                noiseEn      = cfg.param.noise_on("DIV"),
                                                 i_div        = w_N,
                                                 i_LOP        = o_vco_clk_p,
                                                 i_LON        = o_vco_clk_n,
@@ -206,7 +206,7 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
 
     # DUT
     inst_multipath_clocks = multipath_feedback( cfg         = cfg,
-                                                noiseEn     = False,
+                                                noiseEn     = cfg.param.noise_on("MPFB"),
                                                 i_div       = w_div_clkp,
                                                 i_xtend     = w_xtend,
                                                 i_clk_vco   = o_vco_clk_p,
@@ -326,7 +326,7 @@ if __name__ == "__main__":
         # function : clkgen
         # brief    : Generate the reference clock for the PLL
         inst_clk =ref_model(cfg     = cfg,
-                            noiseEn = False,
+                            noiseEn = cfg.param.noise_on("REF"),
                             o_clk   = w_clk)
         
 

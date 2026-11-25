@@ -166,10 +166,26 @@ class parameters(object):
         self.output_FF_sigma_rng    = np.random.default_rng(seed=1909)
 
         
+        # ----- Noise enables -----
+        # Master switch AND per-block switch: a block is noisy only if noiseEn_ALL and noiseEn_<BLOCK> are both True.
+        # All are overridable, e.g. parameters(overrides={"noiseEn_ALL": True, "noiseEn_CP": False})
+        self.noiseEn_ALL  = False
+        self.noiseEn_REF  = True
+        self.noiseEn_VCO  = True
+        self.noiseEn_CP   = True
+        self.noiseEn_FLT  = True
+        self.noiseEn_PFD  = True
+        self.noiseEn_DIV  = True
+        self.noiseEn_MPFB = True    # Multipath retimer + output flip-flops
+
         # ----- Misc -----
 
         # Used for Pink Noise generation
         self.pinkNrows = 32
+
+    def noise_on(self, block):
+        """True if noise is enabled for `block` ('REF', 'VCO', 'CP', 'FLT', 'PFD', 'DIV', 'MPFB')."""
+        return bool(self.noiseEn_ALL and getattr(self, "noiseEn_" + block))
 
 
     def _recompute(self):

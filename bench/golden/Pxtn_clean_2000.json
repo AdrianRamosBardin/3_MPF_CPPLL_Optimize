@@ -1,0 +1,8 @@
+{
+  "top": "Pxtn",
+  "cycles": 2000,
+  "noise": false,
+  "overrides": {},
+  "wall_s": 5.4631577450018085,
+  "vco_edges": 99960
+}

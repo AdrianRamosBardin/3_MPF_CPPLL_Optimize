@@ -69,7 +69,9 @@ class noise():
             self.RunningSum += self.Rows[numZeros]
             if do_plot:
                 print('\t\t * RunningSum after = %8.2f'% self.RunningSum)
-        return self.RunningSum
+        # Return a plain Python float: a numpy.float64 leaking into Signal(float) breaks
+        # `sum(list_of_Signals)` (numpy tries to treat the Signal as an array).
+        return float(self.RunningSum)
 
     def increment_noise_seed(self):
         self.noise_seed = self.noise_seed + 1

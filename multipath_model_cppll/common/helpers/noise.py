@@ -16,6 +16,11 @@ Models keep calling `noise(seed, pinkNrows=...)`.
 import os
 import numpy as np
 
+try:
+    from multipath_model_cppll.common.helpers.seeds import register as _register_seed
+except ImportError:
+    from common.helpers.seeds import register as _register_seed
+
 BLOCK = 1 << 16            # samples generated per refill
 
 # The selection lives in an environment variable rather than a module global because this module
@@ -40,9 +45,15 @@ def set_noise_seed_offset(offset):
     os.environ[_ENV_OFFSET] = str(int(offset))
 
 
-def noise(noise_seed=0, pinkNrows=32):
-    """Factory used by all models: returns a noise source of the selected implementation."""
-    noise_seed = noise_seed + int(os.environ.get(_ENV_OFFSET, "0"))
+def noise(noise_seed=0, pinkNrows=32, replica=False):
+    """Factory used by all models: returns a noise source of the selected implementation.
+
+    replica=True: this source deliberately replays the stream of another source with the same seed
+    (e.g. a look-ahead copy); it is then not counted as a seed collision.
+    """
+    noise_seed = int(noise_seed) + int(os.environ.get(_ENV_OFFSET, "0"))
+    if not replica:
+        _register_seed(noise_seed)      # collision check (see seeds.py)
     if get_noise_impl() == "legacy":
         return noise_legacy(noise_seed, pinkNrows)
     return noise_buffered(noise_seed, pinkNrows)
@@ -131,6 +142,12 @@ class noise_buffered:
         self._seed_streams()
 
 
+def _legacy_seed(seed):
+    # RandomState only takes 32-bit integer seeds; derived seeds are 63-bit -> pass them as two words.
+    # Small seeds are passed unchanged so old results stay bit-exact.
+    return seed if seed < (1 << 32) else [seed & 0xFFFFFFFF, seed >> 32]
+
+
 # ------------------------------------------------------------------------------------------------
 class noise_legacy():
     """Original implementation (bit-exact with results produced before the buffered source)."""
@@ -144,7 +161,7 @@ class noise_legacy():
         self.pinkIndexMask  = (1<<self.pinkNrows) -1
         self.RunningSum     = 0
         self.Rows = np.zeros(self.pinkNrows)
-        self.random = np.random.RandomState(noise_seed)
+        self.random = np.random.RandomState(_legacy_seed(noise_seed))
         for n in range(self.pinkNrows):
             self.Rows[n] = self.whiteNoiseGenerator()
             self.RunningSum += self.Rows[n]
@@ -177,7 +194,7 @@ class noise_legacy():
 
     def increment_noise_seed(self):
         self.noise_seed = self.noise_seed + 1
-        self.random = np.random.RandomState(self.noise_seed)
+        self.random = np.random.RandomState(_legacy_seed(self.noise_seed))
 
 
 # Statistical validation of buffered vs legacy: see bench/validate_noise.py

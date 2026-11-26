@@ -36,7 +36,7 @@ TOPS = {
 }
 
 
-def build_and_run(top, cycles, noise, overrides, profile, noise_impl="legacy"):
+def build_and_run(top, cycles, noise, overrides, profile, noise_impl="legacy", seed_mode="manual"):
     sys.path.insert(0, SIM_DIR)
     os.environ.setdefault("JENKINS_HOME", "1")  # disables the tqdm progress bar in driver()
     random.seed(0)  # sPxtn top uses the global `random` module
@@ -52,6 +52,7 @@ def build_and_run(top, cycles, noise, overrides, profile, noise_impl="legacy"):
 
         ov = dict(overrides)
         ov.setdefault("noise_impl", noise_impl)
+        ov.setdefault("seed_mode", seed_mode)
         if noise:
             ov["noiseEn_ALL"] = True
         cfg = config(parameters(overrides=ov or None))
@@ -97,6 +98,8 @@ def build_and_run(top, cycles, noise, overrides, profile, noise_impl="legacy"):
 
 def tag(args):
     impl = "" if (not args.noise or args.noise_impl == "legacy") else "-" + args.noise_impl
+    if args.noise and args.seed_mode != "manual":
+        impl += "-" + args.seed_mode
     return f"{args.top}_{'noise' if args.noise else 'clean'}{impl}_{args.cycles}"
 
 
@@ -107,6 +110,8 @@ def main():
     ap.add_argument("--noise", action="store_true", help="enable all noise sources (noiseEn_ALL=True)")
     ap.add_argument("--noise-impl", choices=["legacy", "buffered"], default="legacy",
                     help="noise generator; goldens use legacy (default) so they stay bit-exact")
+    ap.add_argument("--seed-mode", choices=["manual", "derived"], default="manual",
+                    help="noise seeds; goldens use the old hand-written seeds (manual, default)")
     ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VAL", help="parameter overrides (python literals)")
     ap.add_argument("--profile", action="store_true", help="print cProfile top 25 (slows the run)")
     ap.add_argument("--save-golden", action="store_true", help="save result as golden reference")
@@ -120,7 +125,7 @@ def main():
         overrides[k] = eval(v, {}, {})
     name = tag(args) + "".join(f"_{k}-{v}" for k, v in overrides.items())
 
-    stamps, wall, prof = build_and_run(args.top, args.cycles, args.noise, overrides, args.profile, args.noise_impl)
+    stamps, wall, prof = build_and_run(args.top, args.cycles, args.noise, overrides, args.profile, args.noise_impl, args.seed_mode)
     n = len(stamps)
     print(f"[{name}] wall={wall:.2f}s  vco_edges={n}  us/vco_edge={1e6 * wall / max(n, 1):.1f}")
 

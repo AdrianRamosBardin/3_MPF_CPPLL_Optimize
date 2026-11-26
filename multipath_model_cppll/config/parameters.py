@@ -3,6 +3,21 @@ from math import sqrt, pi
 import math
 import numpy as np
 
+try:
+    from multipath_model_cppll.common.helpers.seeds import derive_seed
+except ImportError:
+    from common.helpers.seeds import derive_seed
+
+# Noise seed fields (scalar), derived from noise_seed_master when seed_mode == "derived"
+NOISE_SEED_FIELDS = ["noise_seed_REF", "noise_seed_REF_FLOOR", "noise_seed_REF_BUFF", "noise_seed_DIV",
+                     "noise_seed_VCO", "noise_seed_VCO_FLOOR", "noise_seed_FLT"]
+# Noise seed fields (one seed per path / flip-flop): name -> minimum length
+NOISE_SEED_LISTS = {"noise_seed_PFD_UP": 16, "noise_seed_PFD_DWN": 16, "noise_seed_up": 16, "noise_seed_dwn": 16,
+                    "retim_Nseed": 5, "output_FF_Nseed": 16}
+# Static mismatch generators, derived from mismatch_seed_master when seed_mode == "derived"
+MISMATCH_RNG_FIELDS = ["CP_InternalMismatch_rng", "Icp_rng", "DeadTime_rng", "retim_sigma_rng", "output_FF_sigma_rng"]
+
+
 class parameters(object):
 
     def __init__(self, overrides=None):
@@ -11,6 +26,7 @@ class parameters(object):
             print("[PARAMETERS] initialized - (fractional cppll version)")
 
         self._set_defaults()
+        self._overridden = set(overrides or ())
 
         if overrides:
             for key, value in overrides.items():
@@ -181,7 +197,18 @@ class parameters(object):
         # Noise generator implementation: "buffered" (fast, chunked numpy draws) or
         # "legacy" (original scalar RandomState source, bit-exact with older results)
         self.noise_impl   = "buffered"
-        # Added to every noise seed: use different offsets for independent Monte-Carlo realisations
+        # ----- Seeds -----
+        # "derived": every noise seed (and every mismatch generator) is derived from a master seed and
+        #            a unique name -> no two noise sources share a seed (checked at elaboration).
+        #            Change noise_seed_master for another noise realisation (Monte-Carlo) and
+        #            mismatch_seed_master for another mismatch sample. Seeds given explicitly as
+        #            overrides are kept.
+        # "manual":  the hand-written seeds above (old behaviour, several of them collide; used by the
+        #            bit-exact golden checks in bench/)
+        self.seed_mode            = "derived"
+        self.noise_seed_master    = 0
+        self.mismatch_seed_master = 0
+        # Added to every noise seed (in both modes). Prefer noise_seed_master in derived mode.
         self.noise_seed_offset = 0
 
         # ----- Misc -----
@@ -193,12 +220,50 @@ class parameters(object):
         # Used for Pink Noise generation
         self.pinkNrows = 32
 
+    def _derive_seeds(self):
+        """Fill the seed fields from the master seeds (seed_mode == "derived")."""
+        if self.seed_mode == "manual":
+            return
+        if self.seed_mode != "derived":
+            raise ValueError(f"Unknown seed_mode '{self.seed_mode}' (use 'derived' or 'manual')")
+        m = int(self.noise_seed_master)
+        for name in NOISE_SEED_FIELDS:
+            if name not in self._overridden:
+                setattr(self, name, derive_seed(m, name))
+        for name, nmin in NOISE_SEED_LISTS.items():
+            if name not in self._overridden:
+                n = max(nmin, self.multpfb_order, len(getattr(self, name)))
+                setattr(self, name, [derive_seed(m, name, i) for i in range(n)])
+        mm = int(self.mismatch_seed_master)
+        for name in MISMATCH_RNG_FIELDS:
+            if name not in self._overridden:
+                setattr(self, name, np.random.default_rng(derive_seed(mm, "mismatch", name)))
+
+    def sub_seed(self, parent_seed, name, manual=0):
+        """Seed of a sub-block named `name` inside a block whose own seed is `parent_seed`.
+
+        Derived mode: derived from the parent seed, so it is unique as long as the parent seed is and
+        the names inside one block differ. Manual mode: returns `manual` (the old hard-coded value).
+        """
+        if self.seed_mode == "manual":
+            return manual
+        return derive_seed(int(parent_seed), name)
+
+    def seed_table(self):
+        """{field: seed or [seeds]} of all noise seed fields (for logging / run metadata)."""
+        out = {name: getattr(self, name) for name in NOISE_SEED_FIELDS}
+        out.update({name: list(getattr(self, name)) for name in NOISE_SEED_LISTS})
+        return out
+
     def noise_on(self, block):
         """True if noise is enabled for `block` ('REF', 'VCO', 'CP', 'FLT', 'PFD', 'DIV', 'MPFB')."""
         return bool(self.noiseEn_ALL and getattr(self, "noiseEn_" + block))
 
 
     def _recompute(self):
+        # ===== Seeds (before any mismatch draw) =====
+        self._derive_seeds()
+
         # ===== Basic derived frequencies =====
         self.REF_period_expected = 1 / self.REF_freq
         self.DIV_freq = self.REF_freq

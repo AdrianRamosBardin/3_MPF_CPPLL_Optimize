@@ -58,3 +58,22 @@
 | noise ON, legacy RNG (bit-exact golden) | 12.31 s | 6.10 s (2.0x) | 25.65 s (scalar numpy is slow on PyPy) |
 | noise ON, buffered RNG (production) | 12.31 s | 3.51 s (3.5x) | - |
 | noise ON, buffered RNG, 10k cycles | ~61 s (est.) | 18.94 s | 14.53 s (1.3x vs CPython -> not adopted) |
+| 2026-11-26 09:16 | Pxtn_clean_2000 | 2.56 | 25.6 |  |  |
+| 2026-11-26 09:29 | Pxtn_clean_2000 | 3.24 | 32.4 | MATCH | seed refactor, manual seeds |
+| 2026-11-26 09:29 | Pxtn_noise_2000 | 8.34 | 83.5 | MATCH | seed refactor, manual seeds |
+| 2026-11-26 09:29 | sPxtn_clean_2000 | 3.54 | 35.4 | MATCH | seed refactor, manual seeds |
+| 2026-11-26 09:30 | sPxtn_noise_2000 | 8.42 | 84.3 | MATCH | seed refactor, manual seeds |
+| 2026-11-26 09:38 | sPxtn_clean_2000 | 3.29 | 32.9 | MATCH | after top-script refactor |
+| 2026-11-26 09:39 | sPxtn_noise_2000 | 8.56 | 85.6 | MATCH | after top-script refactor |
+
+### Seeds + top-level scripts (2026-11-26, same machine, back to back, Pxtn 10k ref cycles)
+| run | wall [s] |
+|---|---|
+| original script (c21d3bd), noise off, VCD trace on (as shipped) | 50.9 |
+| original script (c21d3bd), noise off, trace off | 39.1 |
+| unoptimised + crash fix (f67cb15), noise ON, legacy RNG | 78.6 |
+| new `mpfb_model_cppll_Pxtn.py --no-noise` (CSV identical to original) | 16.1 (2.4x) |
+| new `mpfb_model_cppll_Pxtn.py` default: noise ON, buffered RNG, derived seeds | 27.0 (2.9x) |
+
+Derived seeds, 3 realisations: RMS jitter 226 +- 12 fs (manual seeds: 225 +- 20 fs buffered, 214 +- 33 fs legacy);
+band L(f) within the seed spread. Derived mode: 0 duplicate seeds for M=4..12 (manual seeds: 17-70 duplicates).

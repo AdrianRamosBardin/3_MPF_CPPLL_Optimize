@@ -94,7 +94,7 @@ def PFD_model(cfg, noiseEN, ID, i_ref, i_clk_feedback, o_up, o_dwn):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = 0,
                                             cross_freq_Hz   = 0,
-                                            noise_seed      = 0)
+                                            noise_seed      = param.sub_seed(param.noise_seed_PFD_UP[ID], "rst_dly"))
     
     return instances()
 

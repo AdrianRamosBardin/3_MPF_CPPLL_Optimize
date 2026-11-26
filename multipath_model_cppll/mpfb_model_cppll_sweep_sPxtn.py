@@ -230,117 +230,18 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     return instances()
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+SIMULATION_CYCLES = 50_000             # Default number of reference clock cycles per sweep point
 
 
 # local testbench
-def runSim(cfg, overrides):
+def runSim(cfg, overrides, cycles=SIMULATION_CYCLES, name_prefix="mpfb_cppll", trace=False):
+    """Run one sweep point (called by paramSweep.py in a worker process). Returns the run metadata."""
+    from common.helpers.run_top import run_top
 
-    from myhdl import traceSignals
-
-    from models.ref_clk import ref_model
-    
-    from common.helpers.driver import driver
-    from common.helpers.write_data_to_file_am import write_data_to_file_am
-    from common.helpers.write_data_to_file_value import write_data_to_file_val
-
-    SIMULATION_CYCLES   = 50_000             # Number of reference clock cycles that the simulation will run
-
-    file_name = "mpfb_cppll"
-
-
+    file_name = name_prefix
     for k, v in overrides.items():
         file_name += f"_{k}-{v}"
 
-    # Open the CSV file where the clock edges time-stamps will be saved
-    vco_fid = open(file_name + ".csv",'w')
-
-    #mash_fid = open(file_name + "_MASH.csv",'w')
-
-    # Main TestBench
-    @block
-    def model_int_cp_pll_top_tb():
-
-        w_clk    = Signal(bool(0))          # REFERENCE OSC Signal
-
-        w_vco_p  = Signal(bool(0))          # VCO Positive OSC Signal
-
-
-        w_MASH_en = Signal(bool(0))
-
-        @instance
-        def stim():
-            yield delay( int(2.5e-6 * cfg.param.TIME_UNIT) )     # wait 10 us
-            print(' MASH Modulator ON')
-            w_MASH_en.next = 1                              # assert enable
-        
-        # function : clkgen
-        # brief    : Generate the reference clock for the PLL
-        inst_clk =ref_model(cfg     = cfg,
-                            noiseEn = cfg.param.noise_on("REF"),
-                            o_clk   = w_clk)
-        
-
-        # function : entire CPPLL
-        # brief    : Charhe Pump PLL TOP Level testbench
-        inst_cppll_top =cppll_top(cfg           = cfg,
-                                  i_ref_clk     = w_clk,
-                                  o_vco_clk_p   = w_vco_p,
-                                  i_MASH_en     = w_MASH_en)
-
-        # define instance	:	driver
-        # brief				:	generate the stimuli for the DUT
-        inst_driver = driver(i_clk = w_clk,
-                             i_SIMULATION_CYCLES = SIMULATION_CYCLES)
-
-        # function : write data
-        # brief    : write data to csv file
-        write_data_to_file_am_inst  = write_data_to_file_am(i_lop_RF = w_vco_p,
-                                                            enable = True,
-                                                            dco_fid = vco_fid)
-        '''
-        write_data_to_file_val_inst  = write_data_to_file_val(i_signal = w_div,
-                                                              i_value  = SDM_signal,
-                                                              enable = True,
-                                                              signal_fid = mash_fid)        
-        '''
-        return instances()
-
-
-    # replace existing vcd file
-    if os.path.exists(file_name + ".vcd"):
-        os.remove(file_name + ".vcd" )
-
-    # Creating the testbench:
-    tb = model_int_cp_pll_top_tb()
-
-    traceSignals.timescale = '1as'
-    traceSignals.name = file_name
-    tb.config_sim(trace= False)
-
-    t0 = time.time()
-
-    tb.run_sim()
-
-    elapsed = time.time() - t0
-    print("Simulation " + str(overrides.items()) + "-" + str(overrides.values()) + " time: %.3f seconds" % elapsed)
-
-    # Closing the CSV registring file:
-    vco_fid.flush()
-    vco_fid.close()
+    _, meta = run_top(cppll_top, overrides=overrides, cycles=cycles, file_name=file_name,
+                      trace=trace, cfg=cfg)
+    return meta

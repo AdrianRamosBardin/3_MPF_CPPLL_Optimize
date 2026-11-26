@@ -39,8 +39,8 @@ def CP_model(cfg, noiseEn, i_updt, i_up, i_dwn, o_current):
     
     param = cfg.param
 
-    noiseSource_up  = noise(param.noise_seed_up,  pinkNrows = param.pinkNrows)
-    noiseSource_dwn = noise(param.noise_seed_dwn, pinkNrows = param.pinkNrows)
+    noiseSource_up  = noise(param.noise_seed_up[0],  pinkNrows = param.pinkNrows)
+    noiseSource_dwn = noise(param.noise_seed_dwn[0], pinkNrows = param.pinkNrows)
 
     # sigma_tot = sqrt( (sigma_i_up**2) + (sigma_i_dwn**2) + (sigma_1f_up**2) + (sigma_1f_up**2) )
 
@@ -101,7 +101,7 @@ def CP_model(cfg, noiseEn, i_updt, i_up, i_dwn, o_current):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = -160,
                                             cross_freq_Hz   = 10e6,
-                                            noise_seed      = 385)
+                                            noise_seed      = param.sub_seed(param.noise_seed_up[0], "dly_up", manual=385 + 0))
     
     DWN_jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                             w_in            = w_v_dwn,
@@ -112,7 +112,7 @@ def CP_model(cfg, noiseEn, i_updt, i_up, i_dwn, o_current):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = -160,
                                             cross_freq_Hz   = 10e6,
-                                            noise_seed      = 385)
+                                            noise_seed      = param.sub_seed(param.noise_seed_up[0], "dly_dwn", manual=385 + 1))
     
     MSS_jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                             w_in            = w_missmatch,
@@ -123,7 +123,7 @@ def CP_model(cfg, noiseEn, i_updt, i_up, i_dwn, o_current):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = -160,
                                             cross_freq_Hz   = 10e6,
-                                            noise_seed      = 385)
+                                            noise_seed      = param.sub_seed(param.noise_seed_up[0], "dly_mss", manual=385 + 2))
     
     @instance
     def update_up():

@@ -19,3 +19,5 @@ __pycache__/
 !docs/**/*.png
 !bench/golden/*.npy
 .pypy_env/
+/multipath_model_cppll/*.json
+/multipath_model_cppll/sweep_summary.json

@@ -284,95 +284,34 @@ def curr_monitor(cfg, i_ref, i_input_current, i_xtend, i_pSel_int, o_Q_normalise
 
 # local testbench
 if __name__ == "__main__":
+    import argparse
+    from common.helpers.run_top import run_top
 
-    from myhdl import traceSignals
-    from config.parameters import parameters
-    from config.config import config
+    # ---- Run settings (defaults; each can also be changed on the command line, see --help) ----
+    SIMULATION_CYCLES = 50_000          # Number of reference clock cycles that the simulation will run
+    NOISE_ON          = True            # All noise sources on (per-block switches: noiseEn_<BLOCK> in parameters.py)
+    TRACE_VCD         = False           # Also write a .vcd waveform file (much slower, large file)
+    NOISE_SEED        = 0               # Master noise seed: change it for another noise realisation
+    OVERRIDES         = {}              # Parameter overrides, e.g. {"multpfb_order": 6, "SDM_order": 2}
+    file_name         = "mpfb_cppll"    # Output: <file_name>.csv (VCO edge timestamps) + <file_name>.json (run info)
 
-    from models.ref_clk import ref_model
-    
-    from common.helpers.driver import driver
-    from common.helpers.write_data_to_file_am import *
-    from common.helpers.write_data_to_file_value import *
+    ap = argparse.ArgumentParser(description="MPF-CPPLL simulation (pulse extension)")
+    ap.add_argument("--cycles", type=int, default=SIMULATION_CYCLES, help="reference clock cycles")
+    ap.add_argument("--noise", action=argparse.BooleanOptionalAction, default=NOISE_ON, help="all noise sources on/off")
+    ap.add_argument("--trace", action=argparse.BooleanOptionalAction, default=TRACE_VCD, help="write a .vcd file")
+    ap.add_argument("--seed", type=int, default=NOISE_SEED, help="master noise seed")
+    ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VAL", help="parameter overrides (python literals)")
+    ap.add_argument("--name", default=file_name, help="output file name (without extension)")
+    args = ap.parse_args()
 
-    cfg   = config(parameters())
-    param = cfg.param
+    overrides = dict(OVERRIDES)
+    for kv in args.set:
+        k, v = kv.split("=", 1)
+        try:
+            overrides[k] = eval(v, {}, {})
+        except Exception:
+            overrides[k] = v                                # plain string
+    overrides.setdefault("noiseEn_ALL", args.noise)
+    overrides.setdefault("noise_seed_master", args.seed)
 
-    SIMULATION_CYCLES   = 50_000             # Number of reference clock cycles that the simulation will run
-
-    file_name = "mpfb_cppll"
-
-    # Open the CSV file where the clock edges time-stamps will be saved
-    vco_fid = open(file_name + ".csv",'w')
-
-        
-        
-    @block
-    def model_int_cp_pll_top_tb():
-
-        w_clk    = Signal(bool(0))          # Reference OSC Signal
-        w_vco_p  = Signal(bool(0))          # VCO Positive OSC Signal
-        w_MASH_en = Signal(bool(0))
-
-        @instance
-        def stim():
-            w_MASH_en.next = 0
-            yield delay( int(2.5e-6 * param.TIME_UNIT) )     # wait 10 us
-            print(' MASH Modulator ON')
-            w_MASH_en.next = 1                              # assert enable
-
-
-        
-        # function : clkgen
-        # brief    : Generate the reference clock for the PLL
-        inst_clk =ref_model(cfg     = cfg,
-                            noiseEn = cfg.param.noise_on("REF"),
-                            o_clk   = w_clk)
-        
-
-        # function : entire CPPLL
-        # brief    : Charhe Pump PLL TOP Level testbench
-        inst_cppll_top =cppll_top(cfg             = cfg,
-                                i_ref_clk       = w_clk,
-                                o_vco_clk_p     = w_vco_p,
-                                i_MASH_en       = w_MASH_en)
-
-        # define instance	:	driver
-        # brief				:	generate the stimuli for the DUT
-        inst_driver = driver(i_clk = w_clk,
-                             i_SIMULATION_CYCLES = SIMULATION_CYCLES)
-
-        # function : write data
-        # brief    : write data to csv file
-        write_data_to_file_am_inst  = write_data_to_file_am(i_lop_RF = w_vco_p,
-                                                            enable = True,
-                                                            dco_fid = vco_fid)        
-
-        return instances()
-
-    # Avoid repeatedly generating vcd file
-    if __name__ == '__main__':
-        # replace existing vcd file
-        if os.path.exists(file_name + ".vcd"):
-            os.remove(file_name + ".vcd" )
-
-    # Creating the testbench:
-    tb = model_int_cp_pll_top_tb()
-
-    traceSignals.timescale = '1as'
-    traceSignals.name = file_name
-    tb.config_sim(trace=True)
-
-    t0 = time.time()
-
-    tb.run_sim()
-
-    elapsed = time.time() - t0
-    print("Simulation time: %.3f seconds" % elapsed)
-
-    # Closing the CSV registring file:
-    vco_fid.flush()
-    vco_fid.close()
-
-
-
+    run_top(cppll_top, overrides=overrides, cycles=args.cycles, file_name=args.name, trace=args.trace)

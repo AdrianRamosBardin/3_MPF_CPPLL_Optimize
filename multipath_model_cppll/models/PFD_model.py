@@ -72,7 +72,7 @@ def PFD_model(cfg, noiseEN, i_ref, i_clk_feedback, o_up, o_dwn):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = param.dBcpHzf0_PFD,
                                             cross_freq_Hz   = param.PFD_fcross,
-                                            noise_seed      = param.noise_seed_PFD_UP)
+                                            noise_seed      = param.noise_seed_PFD_UP[0])
     
     DWN_jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                             w_in            = w_dwn,
@@ -83,7 +83,7 @@ def PFD_model(cfg, noiseEN, i_ref, i_clk_feedback, o_up, o_dwn):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = param.dBcpHzf0_PFD,
                                             cross_freq_Hz   = param.PFD_fcross,
-                                            noise_seed      = param.noise_seed_PFD_DWN)
+                                            noise_seed      = param.noise_seed_PFD_DWN[0])
 
     RST_jitter_delay =  jitter_delay_driver(cfg             = cfg,
                                             w_in            = w_rst,
@@ -94,7 +94,7 @@ def PFD_model(cfg, noiseEN, i_ref, i_clk_feedback, o_up, o_dwn):
                                             input_freq_Hz   = param.REF_freq,
                                             noise_floor_dBc = 0,
                                             cross_freq_Hz   = 0,
-                                            noise_seed      = 0)
+                                            noise_seed      = param.sub_seed(param.noise_seed_PFD_UP[0], "rst_dly"))
     
     return instances()
 

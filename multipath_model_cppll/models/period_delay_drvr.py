@@ -30,8 +30,10 @@ def period_delay_driver(cfg, w_in, o_out, noiseEn, rst_clear, prop_delay_s, inpu
     else:
         PNK_NOISESCALE = WHT_NOISESCALE * sqrt(cross_freq_Hz / input_freq_Hz)
 
-    noiseSource_current = noise(noise_seed, pinkNrows = param.pinkNrows)
-    noiseSource_future  = noise(noise_seed, pinkNrows = param.pinkNrows)
+    # Both sources deliberately replay the stream of the jitter_delay that uses the same seed
+    # (the 'future' one is shifted by one edge), hence replica=True.
+    noiseSource_current = noise(noise_seed, pinkNrows = param.pinkNrows, replica=True)
+    noiseSource_future  = noise(noise_seed, pinkNrows = param.pinkNrows, replica=True)
 
     # Edge shift the future jitter source
     for _ in range(2):

@@ -1,0 +1,7 @@
+# Runtime dependencies of the MPF-CPPLL simulator
+numpy>=2.2
+scipy>=1.14
+tqdm>=4.66
+matplotlib>=3.9          # plots / analysis scripts / study figures (not needed to simulate)
+# IMEC fork of myhdl, pinned to the commit the model is developed and tested with
+myhdl @ git+https://github.com/imec-myhdl/myhdl.git@7f385d4fcc0a40661cd766d0ce7dba911e0b0368

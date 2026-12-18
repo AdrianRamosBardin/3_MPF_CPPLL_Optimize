@@ -96,8 +96,6 @@ def cppll_top(cfg, i_ref_clk, o_vco_clk_p, i_MASH_en):
     Icp = Icp[::-1]
     Icp.append(param.Icp_unit_mismatch_vect[-1])
 
-    print(Icp)
-
 
     w_fracQnoise_error = Signal(float(0))
     actualQnoise  = Signal(float(0))

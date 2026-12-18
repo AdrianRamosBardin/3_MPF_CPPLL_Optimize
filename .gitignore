@@ -21,3 +21,13 @@ __pycache__/
 .pypy_env/
 /multipath_model_cppll/*.json
 /multipath_model_cppll/sweep_summary.json
+
+# tests
+!tests/golden/*.npy
+.pytest_cache/
+# outputs written to the repo root by sweeps / top scripts run from there
+/*.csv
+/*.json
+/*.vcd
+# study outputs (regenerable)
+studies/*/out/*.npy

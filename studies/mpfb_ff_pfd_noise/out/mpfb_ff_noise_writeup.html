@@ -1,0 +1,427 @@
+<title>MPFB Flip-Flop Noise Analysis</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single reading column (~70ch) for a technical note; figures and tables may widen to 960px. */
+:root {
+  --bg: #fbfbf9; --fg: #1d2127; --muted: #5b6470; --rule: #dde1e6; --panel: #f0f3f6;
+  --accent: #1f5fa8; --accent-2: #b5532a; --ok: #2f7d4a; --warn-bg: #fbefe6; --warn-fg: #7a3a17;
+  --figure-bg: #ffffff;
+  --f-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --f-head: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171b; --fg: #e3e6ea; --muted: #9aa3ae; --rule: #2c323a; --panel: #1c2127;
+    --accent: #79a9e6; --accent-2: #e08a62; --ok: #6cc08a; --warn-bg: #3a261b; --warn-fg: #f2c4a8;
+    --figure-bg: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171b; --fg: #e3e6ea; --muted: #9aa3ae; --rule: #2c323a; --panel: #1c2127;
+  --accent: #79a9e6; --accent-2: #e08a62; --ok: #6cc08a; --warn-bg: #3a261b; --warn-fg: #f2c4a8;
+  --figure-bg: #ffffff; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 17px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+}
+main { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
+.prose { max-width: 70ch; }
+h1, h2, h3 { font-family: var(--f-head); line-height: 1.25; text-wrap: balance; margin: 0; }
+h1 { font-size: 2rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.35rem; margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; margin-top: 1.8rem; color: var(--fg); }
+p, ul, ol { margin: 0.8rem 0 0; }
+li + li { margin-top: 0.3rem; }
+.kicker { font-family: var(--f-head); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.08rem; color: var(--fg); }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; background: var(--panel); padding: 0.05em 0.3em; border-radius: 3px; }
+a { color: var(--accent); }
+.eq { overflow-x: auto; margin: 1rem 0 0; padding: 0.2rem 0; }
+.eqtag { font-family: var(--f-head); font-size: 0.75rem; color: var(--muted); }
+.summary { background: var(--panel); border-left: 3px solid var(--accent); padding: 1rem 1.2rem; margin-top: 1.4rem; max-width: 70ch; }
+.summary ul { margin-top: 0.4rem; padding-left: 1.2rem; }
+.note { background: var(--warn-bg); color: var(--warn-fg); padding: 0.8rem 1.1rem; margin-top: 1.2rem; max-width: 70ch; border-radius: 4px; }
+.note strong { color: inherit; }
+figure { margin: 1.6rem 0 0; }
+figure img { display: block; width: 100%; max-width: 960px; background: var(--figure-bg); border: 1px solid var(--rule); border-radius: 4px; }
+figure.narrow img { max-width: 760px; }
+figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 0.5rem; max-width: 80ch; }
+figcaption b { color: var(--fg); }
+.tablewrap { overflow-x: auto; margin-top: 1rem; }
+table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; min-width: 420px; }
+th, td { padding: 0.35rem 0.75rem; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-family: var(--f-head); font-weight: 600; font-size: 0.8rem; color: var(--muted); border-bottom: 1.5px solid var(--fg); }
+td:first-child, th:first-child { text-align: left; }
+tr.hl td { background: var(--panel); }
+.good { color: var(--ok); font-weight: 600; }
+.diagram { overflow-x: auto; margin-top: 1.4rem; }
+.diagram svg { display: block; min-width: 640px; max-width: 900px; width: 100%; height: auto; }
+.diagram text { font-family: var(--f-head); font-size: 12px; fill: var(--fg); }
+.diagram .sub { font-size: 10.5px; fill: var(--muted); }
+.diagram .box { fill: var(--panel); stroke: var(--fg); stroke-width: 1.2; }
+.diagram .boxa { fill: var(--panel); stroke: var(--accent); stroke-width: 1.6; }
+.diagram .wire { stroke: var(--fg); stroke-width: 1.2; fill: none; }
+.diagram .noise { fill: var(--accent-2); }
+.diagram .noiset { fill: var(--accent-2); font-size: 11px; }
+.toc { columns: 2; column-gap: 2rem; font-family: var(--f-head); font-size: 0.88rem; margin-top: 1rem; padding-left: 1.2rem; }
+@media (max-width: 560px) { .toc { columns: 1; } body { font-size: 16px; } h1 { font-size: 1.6rem; } }
+</style>
+
+<main>
+<header class="prose">
+  <div class="kicker">MPF-CPPLL · integer-mode noise study · 26 Nov 2026</div>
+  <h1>Why MPFB output flip-flop noise is weighted by the CP currents</h1>
+  <p class="lede">The multipath-feedback (MPFB) PLL has M feedback paths. Each path has its own output flip-flop, its own PFD and its own charge pump. This note explains how the jitter of those flip-flops (and of the PFDs) reaches the PLL output. It derives every formula step by step and checks each one against the simulations of 26 Nov 2026.</p>
+</header>
+
+<div class="summary">
+  <strong>Results in short</strong>
+  <ul>
+    <li>The loop only sees the <em>total</em> charge of the M charge pumps. A timing error in path i therefore counts with weight w<sub>i</sub> = I<sub>i</sub>/I<sub>cp</sub>. The equivalent feedback jitter is e<sub>eff</sub> = Σ w<sub>i</sub> e<sub>i</sub>.</li>
+    <li>With independent flip-flops the output noise power scales as Σw<sub>i</sub>². The CP branches are binary-weighted (½, ¼, …, 2<sup>−(M−1)</sup>, 2<sup>−(M−1)</sup>), so Σw<sub>i</sub>² = 1/3 + (2/3)·4<sup>−(M−1)</sup>.</li>
+    <li>So the output noise is almost <strong>independent of M</strong>: −0.13 dB from M = 4 to 10 in theory, −0.14 dB in simulation. It is 4.77 dB below a single flip-flop (simulation: 4.5 dB).</li>
+    <li>The path with the largest current (FF0, w = ½) produces about <strong>75 %</strong> of the flip-flop noise. Each following path is 6 dB weaker.</li>
+    <li>The PFDs follow the same law. They sit 8 dB above the flip-flops because their jitter enters four times per cycle and is referred to f<sub>ref</sub> rather than f<sub>vco</sub>.</li>
+    <li>Theory and simulation agree within 0.1–0.3 dB in-band, once the closed-loop gain (+1.18 dB in the 0.2–1 MHz window) is included.</li>
+  </ul>
+</div>
+
+<ol class="toc">
+  <li><a href="#setup">Simulation set-up</a></li>
+  <li><a href="#model">The path model</a></li>
+  <li><a href="#charge">Charge summation</a></li>
+  <li><a href="#weights">The binary CP weights</a></li>
+  <li><a href="#variance">Variance of the equivalent jitter</a></li>
+  <li><a href="#output">From jitter to L(f) at the output</a></li>
+  <li><a href="#results-m">Result: noise vs M</a></li>
+  <li><a href="#results-k">Result: each flip-flop</a></li>
+  <li><a href="#pfd">PFD noise</a></li>
+  <li><a href="#limits">Limits, caveats, open points</a></li>
+  <li><a href="#multisource">Multisource sweep</a></li>
+  <li><a href="#files">Files and how to rerun</a></li>
+</ol>
+
+<!-- ================================================================== -->
+<h2 id="setup">1. Simulation set-up</h2>
+<div class="prose">
+<p>All runs use the Pxtn top (<code>mpfb_model_cppll_Pxtn.cppll_top</code>), unmodified. The study code in <code>studies/mpfb_ff_pfd_noise/</code> selects which blocks are noisy. It does this by wrapping <code>out_jitter_FF</code>, <code>retim_jitter_FF</code> and <code>PFD_model</code> at runtime inside its own worker processes, so the code base is not changed.</p>
+<ul>
+  <li><b>Integer mode.</b> <code>Divide_N = 50</code>, and the MASH is never enabled (<code>i_MASH_en</code> stays 0). The MASH <code>o_valid</code> is only set while <code>i_ce</code> is high. The MPFB accumulator is clocked with <code>i_ce = o_valid</code>, so it never runs and <code>pSel = xtend = 0</code>. Every path therefore takes the same retimed divider edge, and there is no quantization noise.</li>
+  <li><b>Verified:</b> a fully noiseless run gives L(f) = −275 dBc/Hz (numerical floor) and N measured from the timestamps = 50.000000000.</li>
+  <li><b>Loop</b>: f<sub>ref</sub> = 250 MHz, f<sub>vco</sub> = 12.5 GHz, PLL BW target 3.7 MHz, φ<sub>m</sub> = 50°. I<sub>cp</sub> = 13.98 mA, R<sub>z</sub> = 614.5 Ω, C<sub>z</sub> = 300 pF, C<sub>p</sub> = 45.8 pF, C<sub>s</sub> = 4.58 pF, K<sub>VCO</sub> = 100 MHz/V.</li>
+  <li><b>No static mismatch</b>: <code>CP_sigma_rel = retim_sigma_rel = output_FF_sigma_rel = 0</code>, so the CP weights are exactly binary and all FF delays are equal. SDM order 1, so there are 2 retimer stages.</li>
+  <li><b>Noise sources</b>: either only the output FFs, or only the PFDs. The retimer FFs and every other block (REF, VCO, CP, FLT, DIV) are noiseless. Output FF noise: floor −155 dBc/Hz at f<sub>vco</sub>, 1/f corner 1 kHz (negligible). PFD noise: floor −170 dBc/Hz at f<sub>ref</sub>, no 1/f.</li>
+  <li><b>Seeds</b>: <code>seed_mode = "derived"</code>. Every noise source has its own 63-bit seed derived from <code>noise_seed_master</code> and a unique name. Every case reported <b>0 duplicate seeds</b>. Seed k of each path is the same for every M, so runs at different M share the realisation of their common paths (a paired comparison).</li>
+  <li><b>Length</b>: 20 000 reference cycles (80 µs, about 1 M VCO edges). The first 5 µs are skipped. Phase error is the linear-detrended VCO edge time. Spectrum: Welch, Hann window, 2<sup>18</sup>-point segments (48 kHz resolution). "In-band" means the power average of L(f) over 0.2–1 MHz. "Jitter" is integrated from 100 kHz to 100 MHz.</li>
+  <li><b>Cases</b> (85 in total): M = 4…10 × 3 seeds for "all FFs noisy" and for "all PFDs noisy". "All FFs share one seed" (fully correlated reference) for M = 5 and 8 × 3 seeds. "One FF noisy at a time" for M = 5 and 8 × 2 seeds. "One PFD noisy at a time" for M = 5 × 2 seeds. One noiseless run.</li>
+</ul>
+<div class="note"><strong>Rerun note.</strong> The first run of this study had a bug in the study script, not in the models. Worker processes were reused, so the runtime wrappers stacked and kept an earlier case's "which FF is noisy" selection. It showed up as inconsistent single-FF results at M = 8. Every case now runs in a fresh process (<code>max_tasks_per_child=1</code>), and all numbers here come from that clean rerun.</div>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="model">2. The path model</h2>
+<div class="prose">
+<p>The structure below is how the Pxtn top is wired. The retimer chain re-samples the divider output with the VCO clock. A mux per path picks one of the retimed edges; in integer mode it is always edge 0. Each path then has its own output flip-flop (with its own jitter source), its own PFD, and its own CP branch with current I<sub>i</sub>. The M CP currents are added (<code>w_FLT_current = sum(w_CP_current)</code>) and drive one loop filter and the VCO.</p>
+</div>
+
+<div class="diagram" role="img" aria-label="Block diagram: divider, retimer, M paths each with output flip-flop, PFD and CP branch weighted I_i, summed into the loop filter and VCO">
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg">
+  <!-- divider + retimer -->
+  <rect class="box" x="10" y="135" width="80" height="44" rx="4"/><text x="50" y="155" text-anchor="middle">÷N</text><text class="sub" x="50" y="170" text-anchor="middle">N = 50</text>
+  <rect class="box" x="120" y="135" width="96" height="44" rx="4"/><text x="168" y="155" text-anchor="middle">Retimer</text><text class="sub" x="168" y="170" text-anchor="middle">clk = VCO</text>
+  <path class="wire" d="M90 157 H120"/>
+  <path class="wire" d="M216 157 H250"/>
+  <path class="wire" d="M250 50 V270"/>
+  <!-- paths -->
+  <g>
+    <path class="wire" d="M250 50 H290"/><rect class="boxa" x="290" y="30" width="92" height="40" rx="4"/><text x="336" y="48" text-anchor="middle">FF 0</text><text class="sub" x="336" y="62" text-anchor="middle">+ e₀[n]</text>
+    <circle class="noise" cx="336" cy="22" r="3.5"/><text class="noiset" x="344" y="20">σ_FF</text>
+    <path class="wire" d="M382 50 H420"/><rect class="box" x="420" y="30" width="70" height="40" rx="4"/><text x="455" y="54" text-anchor="middle">PFD 0</text>
+    <path class="wire" d="M490 50 H520"/><rect class="box" x="520" y="30" width="104" height="40" rx="4"/><text x="572" y="48" text-anchor="middle">CP 0</text><text class="sub" x="572" y="62" text-anchor="middle">I₀ = I_cp/2</text>
+    <path class="wire" d="M624 50 H690 V140"/>
+  </g>
+  <g>
+    <path class="wire" d="M250 120 H290"/><rect class="boxa" x="290" y="100" width="92" height="40" rx="4"/><text x="336" y="118" text-anchor="middle">FF 1</text><text class="sub" x="336" y="132" text-anchor="middle">+ e₁[n]</text>
+    <circle class="noise" cx="336" cy="92" r="3.5"/>
+    <path class="wire" d="M382 120 H420"/><rect class="box" x="420" y="100" width="70" height="40" rx="4"/><text x="455" y="124" text-anchor="middle">PFD 1</text>
+    <path class="wire" d="M490 120 H520"/><rect class="box" x="520" y="100" width="104" height="40" rx="4"/><text x="572" y="118" text-anchor="middle">CP 1</text><text class="sub" x="572" y="132" text-anchor="middle">I₁ = I_cp/4</text>
+    <path class="wire" d="M624 120 H676"/>
+  </g>
+  <text x="336" y="186" text-anchor="middle" class="sub">⋮</text><text x="572" y="186" text-anchor="middle" class="sub">⋮</text>
+  <g>
+    <path class="wire" d="M250 270 H290"/><rect class="boxa" x="290" y="250" width="92" height="40" rx="4"/><text x="336" y="268" text-anchor="middle">FF M−1</text><text class="sub" x="336" y="282" text-anchor="middle">+ e_{M−1}[n]</text>
+    <circle class="noise" cx="336" cy="242" r="3.5"/>
+    <path class="wire" d="M382 270 H420"/><rect class="box" x="420" y="250" width="70" height="40" rx="4"/><text x="455" y="274" text-anchor="middle">PFD M−1</text>
+    <path class="wire" d="M490 270 H520"/><rect class="box" x="520" y="250" width="104" height="40" rx="4"/><text x="572" y="268" text-anchor="middle">CP M−1</text><text class="sub" x="572" y="282" text-anchor="middle">I = I_cp/2^(M−1)</text>
+    <path class="wire" d="M624 270 H690 V174"/>
+  </g>
+  <circle class="box" cx="690" cy="157" r="17"/><text x="690" y="162" text-anchor="middle" style="font-size:16px">Σ</text>
+  <text class="sub" x="712" y="132">Σ I_i Δt_i</text>
+  <path class="wire" d="M707 157 H730"/>
+  <rect class="box" x="730" y="135" width="72" height="44" rx="4"/><text x="766" y="155" text-anchor="middle">Filter</text><text class="sub" x="766" y="170" text-anchor="middle">Rz Cz Cp Cs</text>
+  <path class="wire" d="M802 157 H822"/>
+  <rect class="box" x="822" y="135" width="70" height="44" rx="4"/><text x="857" y="162" text-anchor="middle">VCO</text>
+  <path class="wire" d="M857 179 V318 H50 V179"/>
+  <text class="sub" x="440" y="312" text-anchor="middle">VCO clock → divider and every FF</text>
+  <text class="sub" x="455" y="12" text-anchor="middle">REF → every PFD</text>
+</svg>
+</div>
+
+<div class="prose">
+<p>In integer mode every path starts from the same retimed divider edge at time \(t_d[n]\) in reference cycle \(n\). Path \(i\) adds its flip-flop delay \(\tau\) (equal for all paths, since mismatch is 0) and its own random jitter \(e_i[n]\):</p>
+<div class="eq">\[ t_{fb,i}[n] = t_d[n] + \tau + e_i[n], \qquad i = 0,\dots,M-1 \]</div>
+<p>The jitter of a <code>jitter_delay_driver</code> cell is white, with one new sample per edge. In the code (<code>models/jitter_delay_drvr.py</code>) its standard deviation is</p>
+<div class="eq">\[ \sigma = \frac{1}{2\pi}\sqrt{10^{L_0/10}\;T_{in}}, \qquad T_{in} = 1/f_{in} \]</div>
+<p>where \(L_0\) is the specified phase-noise floor and \(f_{in}\) the frequency it refers to. This is the familiar relation between a white phase-noise floor and per-edge jitter, \(L_0 = (2\pi f_{in})^2\sigma^2/f_{in}\). For the output FFs, \(L_0 = -155\) dBc/Hz at \(f_{in} = f_{vco} = 12.5\) GHz:</p>
+<div class="eq">\[ \sigma_{FF} = \frac{1}{2\pi}\sqrt{10^{-15.5}\cdot 80\,\text{ps}} = 25.3\ \text{fs} \]</div>
+<p>A direct probe of the feedback edges measured 25.6 fs on FF0 (1 500 cycles), which confirms this value. The flicker part (corner 1 kHz) is negligible here. The rising edge of the FB clock reaching the PFD uses one fresh sample per reference cycle. (In the code it is the sample drawn at the previous edge, the falling one, which is still independent from cycle to cycle.) So for one path, \(e_i[n]\) is white with variance \(\sigma_{FF}^2\). With different seeds, the paths are mutually independent: \(\mathbb{E}[e_i e_j] = \sigma_{FF}^2\,\delta_{ij}\).</p>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="charge">3. Charge summation: why the CP current is the weight</h2>
+<div class="prose">
+<p>PFD \(i\) compares the reference edge \(t_{ref}[n]\) with its own feedback edge \(t_{fb,i}[n]\). Its timing error is</p>
+<div class="eq">\[ \Delta t_i[n] = t_{fb,i}[n] - t_{ref}[n] = \underbrace{t_d[n] + \tau - t_{ref}[n]}_{\Delta t_0[n]\ \text{(common to all paths)}} + e_i[n] \]</div>
+<p>A tri-state PFD/CP turns on the UP or DOWN current of its branch for the time between the two edges. The reset pulse after both edges switches UP and DOWN on together, so with no UP/DOWN mismatch that part gives zero net charge. Branch \(i\) therefore delivers a charge proportional to its current and its timing error:</p>
+<div class="eq">\[ Q_i[n] = I_i\,\Delta t_i[n] \]</div>
+<p>(The sign convention does not matter for the noise.) The branches drive the same node: the top level adds the currents (<code>w_FLT_current = sum(w_CP_current)</code>), and the loop filter only ever sees the sum. The charge per reference cycle into the filter is</p>
+<div class="eq">\[ Q[n] = \sum_{i=0}^{M-1} I_i\,\Delta t_i[n] = I_{cp}\Big(\Delta t_0[n] + \sum_{i} w_i\,e_i[n]\Big), \qquad w_i \equiv \frac{I_i}{I_{cp}},\quad I_{cp} = \sum_i I_i,\quad \sum_i w_i = 1 \]</div>
+<p>This is the key step. The M-path loop behaves exactly like a single-path PLL with charge-pump current \(I_{cp}\), whose feedback edge carries the <b>equivalent jitter</b></p>
+<div class="eq">\[ \boxed{\,e_{eff}[n] = \sum_{i=0}^{M-1} w_i\, e_i[n]\,} \]</div>
+<p>Each flip-flop's jitter is scaled by its branch's share of the total CP current. This is where "weighted by the CP current" comes from. The loop gain is unchanged (\(I_{cp}\) is the same total current), so the loop bandwidth and transfer functions are the same for every M.</p>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="weights">4. The binary CP weights</h2>
+<div class="prose">
+<p><code>parameters._recompute()</code> builds the branch currents from \(2^{M-1}\) equal unit sources \(I_u = I_{cp}/2^{M-1}\). Branch \(i = 0,\dots,M-2\) gets \(2^{M-2-i}\) units (the list is reversed, so index 0 is the largest), and the last branch gets one unit:</p>
+<div class="eq">\[ w_i = \frac{2^{M-2-i}}{2^{M-1}} = 2^{-(i+1)}\quad (i = 0,\dots,M-2), \qquad w_{M-1} = 2^{-(M-1)} \]</div>
+<p>Check: \(\sum_{i=0}^{M-2} 2^{-(i+1)} = 1 - 2^{-(M-1)}\), plus the last branch gives exactly 1. For M = 5: w = (0.5, 0.25, 0.125, 0.0625, 0.0625), the values the simulation reported.</p>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="variance">5. Variance of the equivalent jitter</h2>
+<div class="prose">
+<p>For any covariance \(\mathbf{C}\) of the path jitters, \(\operatorname{Var}(e_{eff}) = \mathbf{w}^{T}\mathbf{C}\,\mathbf{w}\). The two cases that matter:</p>
+<h3>Independent flip-flops (different seeds, physically separate FFs)</h3>
+<div class="eq">\[ \sigma_{eff}^2 = \sum_i w_i^2\,\sigma_{FF}^2 \]</div>
+<h3>Fully correlated (one jitter source driving every path)</h3>
+<div class="eq">\[ e_i = e\ \ \forall i \;\Rightarrow\; e_{eff} = e\sum_i w_i = e \;\Rightarrow\; \sigma_{eff}^2 = \sigma_{FF}^2 \]</div>
+<p>So the averaging gain of independent paths over a single flip-flop is exactly \(\sum_i w_i^2\). With the binary weights the sum is a geometric series:</p>
+<div class="eq">\[ \sum_{i=0}^{M-1} w_i^2 = \sum_{i=0}^{M-2} 4^{-(i+1)} + 4^{-(M-1)} = \tfrac13\big(1-4^{-(M-1)}\big) + 4^{-(M-1)} = \boxed{\,\tfrac13 + \tfrac23\,4^{-(M-1)}\,} \]</div>
+<p>The term \(\tfrac23 4^{-(M-1)}\) is already 0.010 at M = 4 and vanishes after that. So \(\sum w^2 \to 1/3\), i.e. <b>−4.77 dB</b>. The reason is the MSB branch: it carries half the current, and its weight squared, \(w_0^2 = 1/4\), alone is 75 % of the sum. Adding more paths only splits the remaining small branches further, so the gain stops changing.</p>
+<p>For comparison, the best possible averaging for a fixed total current follows from Cauchy–Schwarz:</p>
+<div class="eq">\[ 1 = \Big(\sum_i w_i\Big)^2 \le M\sum_i w_i^2 \;\Rightarrow\; \sum_i w_i^2 \ge \frac1M, \quad \text{equality for } w_i = 1/M \]</div>
+<p>Equal branch currents would reduce the FF noise as \(-10\log_{10}M\) (−9.0 dB at M = 8). The binary weighting the MPFB needs, to build its charge DAC, gives up that averaging.</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>M</th><th>Σw²</th><th>10·log Σw² [dB]</th><th>change vs M = 4 [dB]</th><th>equal weights −10·log M [dB]</th><th>FF0 share w₀²/Σw²</th></tr></thead>
+  <tbody>
+  <tr><td>1 (single path)</td><td>1</td><td>0</td><td>—</td><td>0</td><td>100 %</td></tr>
+  <tr><td>4</td><td>0.34375</td><td>−4.64</td><td>0</td><td>−6.02</td><td>72.7 %</td></tr>
+  <tr><td>5</td><td>0.33594</td><td>−4.74</td><td>−0.10</td><td>−6.99</td><td>74.4 %</td></tr>
+  <tr><td>6</td><td>0.33398</td><td>−4.76</td><td>−0.13</td><td>−7.78</td><td>74.9 %</td></tr>
+  <tr><td>7</td><td>0.33350</td><td>−4.77</td><td>−0.13</td><td>−8.45</td><td>75.0 %</td></tr>
+  <tr><td>8</td><td>0.33337</td><td>−4.77</td><td>−0.13</td><td>−9.03</td><td>75.0 %</td></tr>
+  <tr><td>10</td><td>0.33333</td><td>−4.77</td><td>−0.13</td><td>−10.00</td><td>75.0 %</td></tr>
+  <tr><td>∞</td><td>1/3</td><td>−4.77</td><td>−0.13</td><td>→ −∞</td><td>75 %</td></tr>
+  </tbody>
+</table></div>
+<p>The share of a single flip-flop \(k\) follows directly. Each contribution is independent, so the powers add:</p>
+<div class="eq">\[ \text{share}_k = \frac{w_k^2}{\sum_i w_i^2}, \qquad 10\log_{10}\frac{w_{k+1}^2}{w_k^2} = 20\log_{10}\tfrac12 = -6.02\ \text{dB per index} \]</div>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="output">6. From the equivalent jitter to L(f) at the PLL output</h2>
+<div class="prose">
+<p>\(e_{eff}[n]\) is a timing error on the feedback edge, sampled once per reference cycle. White with variance \(\sigma_{eff}^2\) at rate \(f_{ref}\), its two-sided PSD is flat:</p>
+<div class="eq">\[ S_e(f) = \frac{\sigma_{eff}^2}{f_{ref}} \quad [\text{s}^2/\text{Hz}], \qquad |f| < f_{ref}/2 \]</div>
+<p>Feedback-path noise reaches the output through the closed-loop transfer \(T(f) = G/(1+G)\). In-band (\(|T|\approx 1\)) the VCO edges follow the feedback edges in <em>time</em>. In phase at the VCO carrier, the output timing jitter is multiplied by \(2\pi f_{vco}\):</p>
+<div class="eq">\[ L(f) = (2\pi f_{vco})^2\,\frac{\sigma_{eff}^2}{f_{ref}}\,|T(f)|^2 \]</div>
+<p>Inserting \(\sigma_{FF}^2 = 10^{L_0/10}/\big((2\pi)^2 f_{vco}\big)\) gives a compact form for the flip-flop noise:</p>
+<div class="eq">\[ \boxed{\,L_{FF}(f) = L_{0,FF} + 10\log_{10}N + 10\log_{10}\!\sum_i w_i^2 + 10\log_{10}|T(f)|^2\,}\qquad N = f_{vco}/f_{ref} \]</div>
+<p>The FF floor is specified at \(f_{vco}\) but sampled only once per reference cycle, so it rises by \(10\log N\) (not \(20\log N\)). For one flip-flop: \(-155 + 16.99 = -138.0\) dBc/Hz in-band. With M = 5 independent flip-flops: \(-138.0 - 4.74 = -142.75\) dBc/Hz.</p>
+<p>The loop is type II, with a zero at \(f_z = 1/(2\pi R_zC_z) = 863\) kHz and a pole at \(f_p = 6.5\) MHz. With these values \(|T|^2\) peaks by 2.6 dB at 1.49 MHz, and its −3 dB point is at 3.95 MHz. The "in-band" averaging window 0.2–1 MHz therefore sits partly on the peaking, and the band average of \(|T|^2\) is <b>+1.18 dB</b>. \(T\) here comes from the continuous-time model:</p>
+<div class="eq">\[ Z(s) = \frac{1+sR_zC_z}{s\,(C_z+C_p)\,\big(1+sR_z\frac{C_zC_p}{C_z+C_p}\big)},\qquad G(s) = \frac{I_{cp}\,K_{VCO}\,Z(s)}{N\,s},\qquad T = \frac{G}{1+G} \]</div>
+<p>(\(I_{cp}/2\pi\) A/rad for the PFD/CP and \(2\pi K_{VCO}/s\) for the VCO; the \(2\pi\) cancel.) This model ignores the sampled C<sub>s</sub>/switch section of the actual loop filter.</p>
+</div>
+<figure class="narrow"><img src="fig5_closed_loop.png" alt="Closed-loop transfer |T|^2 in dB versus offset frequency, peaking 2.6 dB near 1.5 MHz, -3 dB near 4 MHz"><figcaption><b>Figure 1.</b> \(|T(f)|^2\) from the continuous-time model with the simulated loop values. The shaded window is the 0.2–1 MHz band used for "in-band" numbers; it includes part of the peaking (+1.18 dB on average).</figcaption></figure>
+
+<div class="prose">
+<h3>Predicted vs simulated in-band levels (0.2–1 MHz)</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>case</th><th>σ<sub>eff</sub>²</th><th>flat level [dBc/Hz]</th><th>+ |T|² band avg</th><th>simulation</th><th>difference</th></tr></thead>
+  <tbody>
+  <tr><td>one FF (all FFs share a seed), M = 5</td><td>σ<sub>FF</sub>²</td><td>−138.01</td><td>−136.83</td><td>−137.16</td><td>−0.33 dB</td></tr>
+  <tr class="hl"><td>independent FFs, M = 5</td><td>Σw² σ<sub>FF</sub>²</td><td>−142.75</td><td>−141.57</td><td>−141.67</td><td class="good">−0.10 dB</td></tr>
+  <tr><td>independent PFDs, M = 5 (section 9)</td><td>4 Σw² σ<sub>PFD</sub>²</td><td>−134.74</td><td>−133.56</td><td>−133.57</td><td class="good">−0.01 dB</td></tr>
+  </tbody>
+</table></div>
+</div>
+<figure><img src="fig1_ff_spectra.png" alt="L(f) spectra: simulation and theory for one equivalent FF and for 5 independent FFs"><figcaption><b>Figure 2.</b> L(f) at the PLL output with only the output FFs noisy, M = 5, 3 seeds averaged. Grey: all FFs share one seed, i.e. one FF driving every path. Blue: independent seeds. Dashed: theory, \(L_{flat}\cdot|T|^2\). The 4.7 dB gap between the two holds at every offset. In-band and at high offsets the levels match the theory. Between about 2 and 20 MHz the simulation rolls off up to about 3 dB earlier than the continuous-time model, which leaves out the sampled C<sub>s</sub> stage of the real filter.</figcaption></figure>
+
+<!-- ================================================================== -->
+<h2 id="results-m">7. Result: output noise vs MPFB order M</h2>
+<div class="prose">
+<p>All output FFs noisy with independent seeds; everything else noiseless; 3 seeds per M. "±" is half the spread over the seeds.</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>M</th><th>L 0.2–1 MHz</th><th>L 1–3 MHz</th><th>L 10–30 MHz</th><th>jitter 100k–100M</th><th>Σw²</th><th>theory vs M = 4</th><th>sim vs M = 4</th></tr></thead>
+  <tbody>
+  <tr><td>4</td><td>−141.56 ± 0.08</td><td>−143.76</td><td>−168.66</td><td>2.40 ± 0.03 fs</td><td>0.3438</td><td>0.00</td><td>0.00</td></tr>
+  <tr><td>5</td><td>−141.67 ± 0.19</td><td>−143.84</td><td>−168.78</td><td>2.38 ± 0.03 fs</td><td>0.3359</td><td>−0.10</td><td>−0.11</td></tr>
+  <tr><td>6</td><td>−141.71 ± 0.13</td><td>−143.91</td><td>−168.81</td><td>2.36 ± 0.03 fs</td><td>0.3340</td><td>−0.13</td><td>−0.15</td></tr>
+  <tr><td>7</td><td>−141.69 ± 0.13</td><td>−143.90</td><td>−168.83</td><td>2.37 ± 0.03 fs</td><td>0.3335</td><td>−0.13</td><td>−0.13</td></tr>
+  <tr><td>8</td><td>−141.71 ± 0.12</td><td>−143.90</td><td>−168.82</td><td>2.36 ± 0.03 fs</td><td>0.3334</td><td>−0.13</td><td>−0.15</td></tr>
+  <tr><td>9</td><td>−141.70 ± 0.12</td><td>−143.90</td><td>−168.83</td><td>2.36 ± 0.03 fs</td><td>0.3333</td><td>−0.13</td><td>−0.14</td></tr>
+  <tr><td>10</td><td>−141.70 ± 0.12</td><td>−143.90</td><td>−168.83</td><td>2.36 ± 0.03 fs</td><td>0.3333</td><td>−0.13</td><td>−0.14</td></tr>
+  </tbody>
+</table></div>
+<p><b>Answer to "does the output noise go up or down with M":</b> it goes down, but only by 0.14 dB from M = 4 to 10. It is flat from M = 6 on, as the \(\tfrac13 + \tfrac23 4^{-(M-1)}\) law predicts. The integrated jitter drops from 2.40 fs to 2.36 fs.</p>
+<p><b>Independent vs fully correlated</b> (same M, the only change is whether the FFs share one seed):</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>M</th><th>correlated (≡ one FF)</th><th>independent</th><th>difference (sim)</th><th>theory 10·log Σw²</th></tr></thead>
+  <tbody>
+  <tr><td>5</td><td>−137.16</td><td>−141.67</td><td>−4.51 dB</td><td>−4.74 dB</td></tr>
+  <tr><td>8</td><td>−137.16</td><td>−141.71</td><td>−4.55 dB</td><td>−4.77 dB</td></tr>
+  </tbody>
+</table></div>
+<p>The correlated case gives the same level at M = 5 and M = 8, as it should: with \(\sum w_i = 1\) the paths add back to a single flip-flop, whatever M is.</p>
+</div>
+<figure><img src="fig2_level_vs_M.png" alt="Left: in-band level change vs M for FFs and PFDs with theory. Right: averaging gain vs M for binary vs equal weights"><figcaption><b>Figure 3.</b> Left: change of the in-band level relative to M = 4 (note the 0.3 dB scale), with the theory \(10\log\Sigma w_i^2\). Right: noise power relative to one flip-flop, for the binary-weighted CP of this design and for equal weights (the \(1/M\) lower bound). Diamonds: simulated independent-minus-correlated difference.</figcaption></figure>
+
+<!-- ================================================================== -->
+<h2 id="results-k">8. Result: contribution of each flip-flop</h2>
+<div class="prose">
+<p>Only flip-flop \(k\) noisy, all others noiseless; 2 seeds each. Theory share \(= w_k^2/\Sigma w_i^2\).</p>
+<h3>M = 5</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>FF k</th><th>CP weight w<sub>k</sub></th><th>in-band L [dBc/Hz]</th><th>share (sim)</th><th>share (theory)</th></tr></thead>
+  <tbody>
+  <tr class="hl"><td>0</td><td>0.5000</td><td>−142.99</td><td>76.5 %</td><td>74.4 %</td></tr>
+  <tr><td>1</td><td>0.2500</td><td>−149.85</td><td>15.8 %</td><td>18.6 %</td></tr>
+  <tr><td>2</td><td>0.1250</td><td>−154.49</td><td>5.4 %</td><td>4.7 %</td></tr>
+  <tr><td>3</td><td>0.0625</td><td>−161.16</td><td>1.2 %</td><td>1.2 %</td></tr>
+  <tr><td>4</td><td>0.0625</td><td>−161.19</td><td>1.2 %</td><td>1.2 %</td></tr>
+  <tr><td>sum of singles</td><td>1</td><td>−141.83</td><td colspan="2">all FFs noisy together: −141.67</td></tr>
+  </tbody>
+</table></div>
+<p>The sum of the single-FF powers equals the all-noisy result (within 0.16 dB). This confirms that the paths act independently and their powers add. The two smallest branches have the same weight and give the same level (−161.16 vs −161.19).</p>
+<h3>M = 8</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>FF k</th><th>w<sub>k</sub></th><th>theory −136.83 + 20·log w<sub>k</sub></th><th>simulation</th><th>share (sim)</th><th>share (theory)</th></tr></thead>
+  <tbody>
+  <tr class="hl"><td>0</td><td>0.5000</td><td>−142.85</td><td>−142.99</td><td>77.1 %</td><td>75.0 %</td></tr>
+  <tr><td>1</td><td>0.2500</td><td>−148.87</td><td>−149.85</td><td>15.9 %</td><td>18.7 %</td></tr>
+  <tr><td>2</td><td>0.1250</td><td>−154.89</td><td>−154.49</td><td>5.5 %</td><td>4.7 %</td></tr>
+  <tr><td>3</td><td>0.0625</td><td>−160.91</td><td>−161.16</td><td>1.2 %</td><td>1.2 %</td></tr>
+  <tr><td>4</td><td>0.0312</td><td>−166.93</td><td>−166.93</td><td>0.3 %</td><td>0.3 %</td></tr>
+  <tr><td>5</td><td>0.0156</td><td>−172.95</td><td>−191.55</td><td>0.0 %</td><td>0.1 %</td></tr>
+  <tr><td>6</td><td>0.0078</td><td>−178.97</td><td>−275.03 (floor)</td><td>0.0 %</td><td>0.0 %</td></tr>
+  <tr><td>7</td><td>0.0078</td><td>−178.97</td><td>−274.84 (floor)</td><td>0.0 %</td><td>0.0 %</td></tr>
+  <tr><td>sum of singles</td><td></td><td></td><td>−141.87</td><td colspan="2">all FFs noisy together: −141.71</td></tr>
+  </tbody>
+</table></div>
+<p>FF0–FF4 give the same levels at M = 8 as at M = 5. The loop, the weights of those branches and their seeds are identical, so this is expected. FF5–FF7 fall well below theory. This is a resolution limit of the VCO model, not physics; see <a href="#limits">section 10</a>. Their theoretical share is below 0.1 %, so it does not change any conclusion.</p>
+<p><b>Takeaway for the design:</b> the flip-flop noise budget is the FF0 path (the CP branch with half of the current). Making FF0 quieter by x dB lowers the total FF noise by about 0.75·x in power terms. The flip-flops of the small branches barely matter.</p>
+</div>
+<figure><img src="fig3_per_ff.png" alt="Left: share of in-band noise per FF and per PFD for M=5 vs theory. Right: in-band level per FF index for M=8 vs theory, with the VCO resolution floor shaded"><figcaption><b>Figure 4.</b> Left: share of the in-band noise power per path at M = 5, for output FFs and for PFDs, with the theory \(w_k^2/\Sigma w_i^2\). Right: in-band level with only FF k noisy at M = 8. Theory falls 6 dB per index. The shaded area is where the VCO model's 1 as period resolution swallows the effect.</figcaption></figure>
+
+<!-- ================================================================== -->
+<h2 id="pfd">9. PFD noise: same weighting, 8 dB higher</h2>
+<div class="prose">
+<p>The PFD of each path has jitter-delay cells on UP and on DOWN (<code>models/PFD_model_mpfb.py</code>), with floor \(-170\) dBc/Hz referred to \(f_{ref}\):</p>
+<div class="eq">\[ \sigma_{PFD} = \frac{1}{2\pi}\sqrt{10^{-17}\cdot 4\,\text{ns}} = 31.8\ \text{fs per edge} \]</div>
+<p>Each cell draws a new sample on <em>every</em> edge of its input, rising and falling. The net charge of branch \(i\) is \(I_i\,(W_{UP} - W_{DN})\), where each pulse width is the difference between its own jittered falling and rising edges. Four independent samples therefore enter each cycle (UP rise, UP fall, DOWN rise, DOWN fall), giving a per-path equivalent variance of \(4\sigma_{PFD}^2\). The reset path itself is noiseless. Everything from section 3 onwards applies unchanged:</p>
+<div class="eq">\[ L_{PFD}(f) = (2\pi f_{vco})^2\,\frac{4\sigma_{PFD}^2\sum_i w_i^2}{f_{ref}}\,|T|^2 = L_{0,PFD} + 10\log_{10}4 + 20\log_{10}N + 10\log_{10}\sum_i w_i^2 + 10\log_{10}|T|^2 \]</div>
+<p>Here the floor is referred to \(f_{ref}\), so it rises by \(20\log N = 33.98\) dB. In-band at M = 5: \(-170 + 6.02 + 33.98 - 4.74 = -134.74\) dBc/Hz flat, and −133.56 dBc/Hz with the +1.18 dB of \(|T|^2\). Simulation: −133.57. The gap to the FF noise is</p>
+<div class="eq">\[ \big(L_{0,PFD} + 6.02 + 20\log N\big) - \big(L_{0,FF} + 10\log N\big) = (-130.0) - (-138.0) = 8.0\ \text{dB} \]</div>
+<p>The simulation gives \(-133.57 - (-141.67) = 8.1\) dB. A model with only the two rising edges would predict 5 dB, so the 4-edge reading is confirmed.</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>M</th><th>L 0.2–1 MHz</th><th>L 1–3 MHz</th><th>L 10–30 MHz</th><th>jitter 100k–100M</th><th>theory vs M = 4</th><th>sim vs M = 4</th></tr></thead>
+  <tbody>
+  <tr><td>4</td><td>−133.52 ± 0.08</td><td>−135.66</td><td>−160.53</td><td>6.04 ± 0.06 fs</td><td>0.00</td><td>0.00</td></tr>
+  <tr><td>5</td><td>−133.57 ± 0.09</td><td>−135.76</td><td>−160.62</td><td>5.98 ± 0.08 fs</td><td>−0.10</td><td>−0.05</td></tr>
+  <tr><td>6</td><td>−133.57 ± 0.05</td><td>−135.79</td><td>−160.66</td><td>5.97 ± 0.08 fs</td><td>−0.13</td><td>−0.04</td></tr>
+  <tr><td>7</td><td>−133.56 ± 0.07</td><td>−135.80</td><td>−160.67</td><td>5.97 ± 0.07 fs</td><td>−0.13</td><td>−0.04</td></tr>
+  <tr><td>8</td><td>−133.57 ± 0.05</td><td>−135.80</td><td>−160.67</td><td>5.96 ± 0.07 fs</td><td>−0.13</td><td>−0.05</td></tr>
+  <tr><td>9</td><td>−133.57 ± 0.05</td><td>−135.80</td><td>−160.67</td><td>5.96 ± 0.07 fs</td><td>−0.13</td><td>−0.04</td></tr>
+  <tr><td>10</td><td>−133.57 ± 0.05</td><td>−135.80</td><td>−160.67</td><td>5.96 ± 0.07 fs</td><td>−0.13</td><td>−0.05</td></tr>
+  </tbody>
+</table></div>
+<p>The PFD level is flat with M too. The simulated step (−0.05 dB) is 0.08 dB smaller than the theory (−0.13 dB), which is within the seed spread of the in-band estimate. One PFD at a time (M = 5, 2 seeds):</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>PFD k</th><th>w<sub>k</sub></th><th>in-band L [dBc/Hz]</th><th>share (sim)</th><th>share (theory)</th></tr></thead>
+  <tbody>
+  <tr class="hl"><td>0</td><td>0.5000</td><td>−134.79</td><td>77.1 %</td><td>74.4 %</td></tr>
+  <tr><td>1</td><td>0.2500</td><td>−141.58</td><td>16.1 %</td><td>18.6 %</td></tr>
+  <tr><td>2</td><td>0.1250</td><td>−146.63</td><td>5.0 %</td><td>4.7 %</td></tr>
+  <tr><td>3</td><td>0.0625</td><td>−154.13</td><td>0.9 %</td><td>1.2 %</td></tr>
+  <tr><td>4</td><td>0.0625</td><td>−154.24</td><td>0.9 %</td><td>1.2 %</td></tr>
+  <tr><td>sum of singles</td><td></td><td>−133.66</td><td colspan="2">all PFDs noisy together: −133.57</td></tr>
+  </tbody>
+</table></div>
+</div>
+<figure><img src="fig4_pfd_spectra.png" alt="PFD-noise spectra for M=4 and M=10 overlapping, theory dashed, and the FF-noise spectrum 8 dB lower"><figcaption><b>Figure 5.</b> L(f) with only the PFDs noisy (M = 4 and M = 10 overlap almost exactly), the theory \(4\sigma_{PFD}^2\Sigma w_i^2\cdot|T|^2\), and the output-FF result for comparison, 8 dB lower.</figcaption></figure>
+
+<!-- ================================================================== -->
+<h2 id="limits">10. Limits, caveats and open points</h2>
+<div class="prose">
+<h3>VCO period resolution (simulator limitation)</h3>
+<p><code>models/vco_model.py</code> computes the half-periods as <code>T1 = int(vco_noisy_period/2)</code> and <code>T2 = int(vco_noisy_period - T1)</code>. The fractional attoseconds are discarded every cycle and never carried over. Any period change smaller than 1 as (a relative frequency step of \(1\,\text{as}/80\,\text{ps} = 1.25\times10^{-8}\), about 150 Hz at 12.5 GHz) is lost. Noise contributions below roughly −175 dBc/Hz in-band disappear, which is what happens to FF5–FF7 at M = 8. The noiseless run sits at −275 dBc/Hz for the same reason. The fix is to carry the remainder over to the next period (a phase accumulator). That changes the model code, so it was not done in this study. It matters for very small spurs or noise terms, not for the results above.</p>
+<h3>What the formulas assume</h3>
+<ul>
+  <li>Linear PFD/CP (no dead zone, no UP/DOWN mismatch: <code>CP_missmatch_avg = 0</code>, <code>tau_avg = 0</code>). With mismatch, the reset-pulse charge no longer cancels and the weights become \(I_{UP,i}\) and \(I_{DN,i}\) separately.</li>
+  <li>No branch-current mismatch (<code>CP_sigma_rel = 0</code>). With mismatch, use the actual \(w_i = I_i/\Sigma I\) from <code>Icp_mismatch_weighted_vect</code>; \(\Sigma w_i^2\) changes only slightly.</li>
+  <li>Integer mode: every path uses the same retimed edge. In fractional mode the paths select different retimed edges, but each path's FF jitter still enters with its branch weight. The same \(\Sigma w_i^2\) law is expected for the output FFs, plus the quantization noise. This has not been simulated yet.</li>
+  <li>Continuous-time \(T(f)\) without the sampled C<sub>s</sub> stage. It fits in-band and at high offsets, and differs by up to about 3 dB between 2 and 20 MHz (Figure 2).</li>
+</ul>
+<h3>Retimer flip-flops</h3>
+<p>The retimer FFs sit <em>before</em> the paths split, so their jitter would be common to every path. It does not reach the PFDs, though. Every output FF is a D flip-flop clocked by the VCO: it re-samples the retimer output at the next VCO rising edge. The retimer output arrives about 20 ps after its clock edge, with 25 fs of jitter, and the next sampling edge is 80 ps later. The jitter is absorbed unless it moved an edge across a VCO clock edge, which it cannot do with about 60 ps of margin. Only the last flip-flop before each PFD (the output FF) sets the feedback timing. The multisource smoke test agrees: with retimer and output FFs both noisy (<code>MPFB</code>), the in-band level was −142.1 dBc/Hz, the same as output FFs alone. In the Pxtn top, <code>noiseEn_MPFB</code> switches retimer and output FFs together; the <code>outputFF_noiseEn</code> / <code>retimerFF_noiseEn</code> flags are only read by the V2 selector in sPxtn.</p>
+<h3>Statistics</h3>
+<p>3 seeds × 80 µs per point for the M sweeps and 2 seeds for the single-path cases. Seed spread of the in-band level: ±0.05–0.19 dB. Shares of the small branches (1 %) are therefore only good to about ±0.3 percentage points.</p>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="multisource">11. Multisource sweep (jitter contribution per block)</h2>
+<div class="prose">
+<p><code>multipath_model_cppll/multiSource_Sweep.py</code> was rewritten for the same purpose at system level. It runs the Pxtn top once per noise source (<code>NONE, REF, VCO, CP, FLT, PFD, MPFB, FULL</code>), each with only that source on, in integer mode, in parallel on all cores. It prints each source's RMS jitter (10 kHz–100 MHz), its share of the total, band levels, and the quadrature sum to compare with <code>FULL</code>. Options: <code>--cycles</code>, <code>--seeds</code> (Monte-Carlo average), <code>--sources</code>, <code>--mode fractional</code>, <code>--top</code>.</p>
+<p>A short smoke test (3 000 cycles, 1 seed; too short for final numbers) gave:</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>source</th><th>jitter [fs]</th><th>share</th><th>L 0.1–1 MHz</th><th>L 1–10 MHz</th><th>L 10–100 MHz</th></tr></thead>
+  <tbody>
+  <tr><td>NONE</td><td>0.0</td><td></td><td>−339.3</td><td>−318.0</td><td>−324.2</td></tr>
+  <tr><td>REF</td><td>14.6</td><td>0.6 %</td><td>−124.3</td><td>−134.3</td><td>−161.5</td></tr>
+  <tr><td>VCO</td><td>19.9</td><td>1.1 %</td><td>−128.1</td><td>−129.7</td><td>−148.4</td></tr>
+  <tr class="hl"><td>CP</td><td>187.1</td><td>98.1 %</td><td>−101.4</td><td>−113.0</td><td>−149.6</td></tr>
+  <tr><td>FLT</td><td>4.3</td><td>0.1 %</td><td>−138.0</td><td>−143.2</td><td>−171.3</td></tr>
+  <tr><td>PFD</td><td>5.7</td><td>0.1 %</td><td>−139.1</td><td>−140.2</td><td>−167.6</td></tr>
+  <tr><td>MPFB (retimer + output FFs)</td><td>2.3</td><td>0.0 %</td><td>−142.1</td><td>−149.5</td><td>−174.5</td></tr>
+  <tr><td>FULL</td><td>185.8</td><td></td><td>−101.7</td><td>−112.7</td><td>−144.9</td></tr>
+  <tr><td>RSS of singles</td><td>188.9</td><td></td><td colspan="3">matches FULL</td></tr>
+  </tbody>
+</table></div>
+<p>The CP thermal noise dominates by far in the current parameter set; confirm this with a full-length run (e.g. <code>--cycles 50000 --seeds 0 1 2</code>). In these system runs the MPFB source also switches on the retimer FFs. Its level (−142.1 dBc/Hz) still matches the output-FF-only result, because the output FFs re-sample the retimer output (section 10).</p>
+<div class="note"><strong>Before using <code>--mode fractional</code>:</strong> the local, uncommitted edit in <code>common/helpers/run_top.py</code> sets the MASH enable to 0 for every run, including the normal Pxtn script, so fractional mode currently gets no quantization noise. Also, DIV is not in the source list: the MPFB tops use <code>lo_divider_ideal</code>, which has no noise.</div>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="files">12. Files and how to rerun</h2>
+<div class="prose">
+<ul>
+  <li><code>studies/mpfb_ff_pfd_noise/run_study.py</code>: runs the 85 cases (about 8 min on 20 cores). <code>--quick</code> for a smoke test, <code>--only ff_all,pfd_all</code> to select groups. Results go to <code>out/results.json</code>, timestamps to <code>out/&lt;case&gt;.npy</code>.</li>
+  <li><code>studies/mpfb_ff_pfd_noise/report.py</code>: prints the tables of sections 7–9.</li>
+  <li><code>studies/mpfb_ff_pfd_noise/make_figures.py</code>: computes the theory (σ values, \(|T|^2\), band averages; saved in <code>out/theory_numbers.json</code>) and writes the figures in this note.</li>
+  <li><code>studies/mpfb_ff_pfd_noise/debug/probe_fb.py M k</code>: records every feedback clock with only FF k noisy (used to confirm σ<sub>FF</sub> and to find the wrapper bug).</li>
+  <li>The study does not modify the code base. It imports the Pxtn top and swaps the FF/PFD constructors only inside its own worker processes.</li>
+</ul>
+</div>
+</main>
+
+<script>
+window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] }, svg: { fontCache: "global" } };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"></script>
